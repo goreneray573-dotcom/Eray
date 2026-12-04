@@ -1,24 +1,13 @@
-# Hafıza – Ses kaydeden ve özetleyen yapay zekâ (Android)
+# Hafıza – cihaz üzerinde çalışan yapay zekâ (Android)
 
-## APK nasıl alınır (bilgisayar gerekmez)
-1. github.com'da ücretsiz hesap aç, yeni bir depo (repository) oluştur.
-2. "Add file → Upload files" ile bu klasördeki TÜM dosyaları yükle (.github klasörü dahil).
-3. "Actions" sekmesinde "APK derle" işi otomatik çalışır (~5 dk).
-4. "Releases" bölümünden Hafiza.apk dosyasını telefona indirip kur
-   (bilinmeyen kaynaklardan yüklemeye izin vermen istenebilir).
+Hiçbir veri internete gitmez. Ses kaydı, yazıya dökme (Whisper) ve özetleme (Qwen3) tamamen cihazda çalışır.
+İnternet yalnızca ilk açılışta modelleri bir kez indirmek için gerekir.
 
-Alternatif: Klasörü Android Studio ile aç → Build → Build APK.
+- Kayıt: basınca başlar, durdurana kadar sürer; 5 dakikalık parçalar (16 kHz mono AAC, saatte ~14 MB).
+- Yazıya dökme: sessiz kısımlar atlanır, sadece konuşma işlenir; ses modeli iş bitince bellekten çıkar.
+- Yapay zekâ: 10 hazır istek; düşünme süresi Kapalı / Kısa / Orta / Uzun / Sınırsız.
+- Uzun dönemler: gün → hafta → ay özetleri bir kez hesaplanır ve saklanır.
+- İşlemci: en hızlı çekirdekler kullanılır, işlemciye özel hızlandırma (dotprod, i8mm, SVE) otomatik seçilir.
+- Bellek: bağlam uzunluğu o anki boş belleğe göre ayarlanır; her cevaptan sonra geçici bellek tamamen geri verilir.
 
-## İlk açılış
-- Ayarlar → kayıtların saklanacağı klasörü seç (örn. Hafiza adında yeni klasör).
-- Gemini API anahtarını yapıştır: https://aistudio.google.com/apikey (ücretsiz).
-
-## Nasıl çalışır
-- Kırmızı düğme: basınca kayıt başlar, durdurana kadar sürer (ekran kapalıyken de).
-- Kayıt 30 dakikalık parçalara bölünür (16 kHz mono AAC, saatte ~14 MB).
-- Her parça bitince Gemini ile yazıya dökülür, yanına .txt olarak kaydedilir.
-- Sohbetler aylık "sohbet_YYYY-AA.txt" dosyalarına kaydedilir.
-- 10 hazır mesaj + serbest soru; yapay zekâ tüm yazıya dökülmüş kayıtları bilir.
-
-Not: Ses dosyaları yazıya dökülmek için Google Gemini'ye gönderilir.
-Başkalarının konuşmalarını kaydederken onların haberi olsun.
+Derleme GitHub Actions ile otomatik yapılır (.github/workflows/apk.yml).

@@ -14,7 +14,6 @@ import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
@@ -22,8 +21,6 @@ import java.util.Locale;
 /** Kullanıcının seçtiği klasördeki ses kayıtları, yazı dökümleri ve sohbet günlüğü. */
 final class Store {
     static final String PREFS = "hafiza";
-    /** Bağlam için en fazla bu kadar karakter gönderilir (yeni kayıtlar önce). */
-    private static final int CONTEXT_BUDGET = 3_000_000;
 
     static final class Entry {
         String id, name;
@@ -140,30 +137,20 @@ final class Store {
         }
     }
 
-    /** [from, to) aralığındaki yazı dökümlerini tarih sırasıyla birleştirir. */
-    static String buildContext(Context c, long from, long to, boolean onlyLast) {
-        List<Entry> txt = new ArrayList<>();
+    /** [from, to) aralığındaki yazı dökümleri, eskiden yeniye. Konuşma içermeyenler atlanır. */
+    static List<Entry> transcripts(Context c, long from, long to) {
+        List<Entry> out = new ArrayList<>();
         for (Entry e : list(c)) {
-            if (e.time >= 0 && e.name.endsWith(".txt") && e.time >= from && e.time < to) txt.add(e);
+            if (e.time >= from && e.time < to && e.name.endsWith(".txt")) out.add(e);
         }
-        txt.sort((a, b) -> Long.compare(b.time, a.time)); // yeniden eskiye
-        if (onlyLast && txt.size() > 1) txt = txt.subList(0, 1);
-
-        SimpleDateFormat show = new SimpleDateFormat("dd.MM.yyyy EEEE HH:mm", new Locale("tr"));
-        List<String> blocks = new ArrayList<>();
-        int total = 0;
-        for (Entry e : txt) {
-            String body;
-            try { body = readText(c, e.uri).trim(); } catch (IOException ex) { continue; }
-            if (body.isEmpty()) continue;
-            String block = "### Kayıt: " + show.format(new Date(e.time)) + "\n" + body + "\n\n";
-            if (total + block.length() > CONTEXT_BUDGET) break;
-            total += block.length();
-            blocks.add(block);
-        }
-        Collections.reverse(blocks); // kronolojik sıra
-        StringBuilder sb = new StringBuilder(total);
-        for (String b : blocks) sb.append(b);
-        return sb.toString();
+        out.sort((a, b) -> Long.compare(a.time, b.time));
+        return out;
     }
+
+    static boolean isEmptyTranscript(String t) {
+        String s = t.trim();
+        return s.isEmpty() || s.equals(NO_SPEECH);
+    }
+
+    static final String NO_SPEECH = "[konuşma yok]";
 }

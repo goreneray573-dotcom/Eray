@@ -5,22 +5,87 @@ on:
   workflow_dispatch: {}
 permissions:
   contents: write
+
+env:
+  LLAMA_TAG: v1.1.1
+  WHISPER_TAG: v1.9.6
+  QWEN_URL: https://huggingface.co/unsloth/Qwen3-1.7B-GGUF/resolve/main/Qwen3-1.7B-Q4_K_M.gguf
+  QWEN4_URL: https://huggingface.co/unsloth/Qwen3-4B-GGUF/resolve/main/Qwen3-4B-Q4_K_M.gguf
+  WHISPER_URL: https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small-q5_1.bin
+
 jobs:
-  build:
+  # 1) Yapay zekâ çekirdeğini gerçek modellerle bilgisayarda dener
+  native-test:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Kaynakları indir
+        run: |
+          mkdir -p app/src/main/cpp/third_party && cd app/src/main/cpp/third_party
+          git clone -q --depth 1 --branch $LLAMA_TAG https://github.com/ggml-org/llama.cpp
+          git clone -q --depth 1 --branch $WHISPER_TAG https://github.com/ggml-org/whisper.cpp
       - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - name: Model adreslerini doğrula
+        run: |
+          for u in $QWEN_URL $QWEN4_URL $WHISPER_URL; do
+            code=$(curl -sIL -o /dev/null -w '%{http_code}' "$u"); echo "$code $u"; [ "$code" = 200 ] || exit 1
+          done
+      - uses: actions/cache@v4
         with:
-          distribution: temurin
-          java-version: '17'
+          path: models
+          key: models-qwen3-1.7b-q4km-whisper-small-q51
+      - name: Modelleri indir
+        run: |
+          mkdir -p models
+          [ -f models/qwen.gguf ] || curl -sfL -o models/qwen.gguf "$QWEN_URL"
+          [ -f models/whisper.bin ] || curl -sfL -o models/whisper.bin "$WHISPER_URL"
+          ls -la models
+      - name: Yerel çekirdeği derle
+        run: |
+          cmake -S app/src/main/cpp -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF \
+            -DCMAKE_POSITION_INDEPENDENT_CODE=ON -DGGML_NATIVE=OFF -DGGML_OPENMP=OFF \
+            -DLLAMA_BUILD_COMMON=OFF -DLLAMA_BUILD_APP=OFF -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF \
+            -DLLAMA_BUILD_TOOLS=OFF -DLLAMA_BUILD_SERVER=OFF -DLLAMA_OPENSSL=OFF -DLLAMA_CURL=OFF
+          cmake --build build --target hafiza -j 4
+      - name: Türkçe deneme sesi üret
+        run: |
+          sudo apt-get install -y -qq espeak-ng ffmpeg > /dev/null
+          espeak-ng -v tr -s 140 -w speech.wav "Yarın saat üçte Ahmet ile toplantı yapacağız. Cuma gününe kadar elektrik faturasını ödemem lazım."
+          ffmpeg -loglevel error -i speech.wav -ar 16000 -ac 1 -f f32le speech.raw
+      - name: Testleri çalıştır
+        run: |
+          mkdir cls
+          javac -d cls app/src/main/java/com/eray/hafiza/Native.java ci/com/eray/hafiza/NativeTest.java
+          java -Djava.library.path=build -cp cls com.eray.hafiza.NativeTest build models/qwen.gguf models/whisper.bin speech.raw
+
+  # 2) Android APK
+  apk:
+    needs: native-test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Kaynakları indir
+        run: |
+          mkdir -p app/src/main/cpp/third_party && cd app/src/main/cpp/third_party
+          git clone -q --depth 1 --branch $LLAMA_TAG https://github.com/ggml-org/llama.cpp
+          git clone -q --depth 1 --branch $WHISPER_TAG https://github.com/ggml-org/whisper.cpp
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
       - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.14.3'
+        with: { gradle-version: '8.14.3' }
+      - name: Sabit imza anahtarı (güncellemeler eski sürümün üstüne kurulabilsin)
+        run: mkdir -p ~/.android && cp keystore/hafiza.keystore ~/.android/debug.keystore
       - run: gradle assembleRelease --no-daemon
-      - run: cp app/build/outputs/apk/release/app-release.apk Hafiza.apk
+      - name: APK içeriğini kontrol et
+        run: |
+          cp app/build/outputs/apk/release/app-release.apk Hafiza.apk
+          unzip -l Hafiza.apk | grep '\.so$'
+          unzip -l Hafiza.apk | grep -q 'lib/arm64-v8a/libhafiza.so'
+          unzip -l Hafiza.apk | grep -q 'libggml-cpu-android_armv8.2_1.so'
+          ls -la Hafiza.apk
       - uses: softprops/action-gh-release@v2
         with:
-          tag_name: v${{ github.run_number }}
-          name: Hafiza ${{ github.run_number }}
+          tag_name: v${{ github.run_number }}-cihaz
+          name: Hafıza ${{ github.run_number }} (cihaz üzerinde yapay zekâ)
           files: Hafiza.apk

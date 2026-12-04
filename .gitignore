@@ -1,0 +1,6 @@
+app/src/main/cpp/third_party/
+build/
+.gradle/
+app/build/
+app/.cxx/
+models/

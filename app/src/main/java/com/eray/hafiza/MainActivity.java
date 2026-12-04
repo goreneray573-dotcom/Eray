@@ -3,7 +3,6 @@ package com.eray.hafiza;
 import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
-import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
@@ -14,167 +13,204 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
-import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
-import android.view.inputmethod.EditorInfo;
+import android.view.WindowManager;
 import android.widget.Button;
-import android.widget.EditText;
 import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
+import android.widget.ProgressBar;
+import android.widget.RadioButton;
+import android.widget.RadioGroup;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
-import java.util.Calendar;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 public class MainActivity extends Activity {
 
-    /** {buton yazısı, yapay zekâya giden soru, zaman aralığı} */
-    private static final String[][] QUICK = {
-            {"Bugünü özetle", "Bugünkü kayıtları özetle.", "today"},
-            {"Dünü özetle", "Dünkü kayıtları özetle.", "yesterday"},
-            {"Bu haftayı özetle", "Bu haftaki kayıtları gün gün özetle.", "week"},
-            {"Geçen haftayı özetle", "Geçen haftaki kayıtları gün gün özetle.", "lastweek"},
-            {"Bu ayı özetle", "Bu ayki kayıtları haftalara göre özetle.", "month"},
-            {"Son 3 ayı özetle", "Son 3 aydaki kayıtları aylara göre özetle; öne çıkan konuları ve değişimleri belirt.", "3months"},
-            {"Bu yılı özetle", "Bu yılki kayıtları aylara göre özetle.", "year"},
-            {"Son kaydı özetle", "En son ses kaydını özetle.", "last"},
-            {"Bugünün yapılacakları", "Bugünkü kayıtlardan bir yapılacaklar listesi çıkar.", "today"},
-            {"Bu haftaki sözler ve tarihler", "Bu haftaki kayıtlarda geçen sözleri, randevuları, tarihleri ve önemli rakamları listele.", "week"},
-    };
+    private static final String[] THINK_LABELS = {"Kapalı", "Kısa", "Orta", "Uzun", "Sınırsız"};
+    private static final int[] THINK_VALUES = {0, 512, 2048, 8192, -1};
 
     private static final int REQ_FOLDER = 1, REQ_PERM = 2;
+    private static final int C_TEXT = Color.parseColor("#1C1C1E"), C_MUTED = Color.parseColor("#6B6B70"),
+            C_BLUE = Color.parseColor("#2F6FEB"), C_RED = Color.parseColor("#E5484D"),
+            C_LINE = Color.parseColor("#D8D8DC");
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
-    private final List<String[]> history = new ArrayList<>();
+    private Brain brain;
+    private volatile boolean busy;
 
-    private LinearLayout chat;
+    private LinearLayout chat, modelPanel;
     private ScrollView chatScroll;
-    private EditText input;
-    private Button recBtn;
-    private TextView status;
-    private TextView pendingFolderLabel;
+    private Button recBtn, stopBtn, dlBtn;
+    private TextView status, modelText;
+    private ProgressBar dlBar;
+    private final List<Button> quickButtons = new ArrayList<>();
+    private final List<Button> thinkButtons = new ArrayList<>();
+    private TextView folderLabelInDialog;
 
     private final Runnable tick = new Runnable() {
         @Override public void run() {
             refresh();
-            if (RecordService.running) handler.postDelayed(this, 1000);
+            if (RecordService.recording) handler.postDelayed(this, 1000);
         }
     };
 
-    // ---------- Arayüz ----------
+    // ---------------- Arayüz ----------------
 
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        brain = new Brain(this);
+
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(Color.parseColor("#F4F5F7"));
         root.setFitsSystemWindows(true);
         root.setPadding(dp(12), dp(8), dp(12), dp(8));
 
-        // Başlık
         LinearLayout top = new LinearLayout(this);
         top.setGravity(Gravity.CENTER_VERTICAL);
         TextView title = new TextView(this);
         title.setText("Hafıza");
         title.setTextSize(24);
         title.setTypeface(Typeface.DEFAULT_BOLD);
-        title.setTextColor(Color.parseColor("#1C1C1E"));
+        title.setTextColor(C_TEXT);
         top.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
-        Button settings = flatButton("⚙ Ayarlar");
+        Button settings = flat("⚙ Ayarlar");
         settings.setOnClickListener(v -> showSettings());
         top.addView(settings);
         root.addView(top);
 
-        // Kayıt düğmesi
+        // Model indirme paneli
+        modelPanel = new LinearLayout(this);
+        modelPanel.setOrientation(LinearLayout.VERTICAL);
+        modelPanel.setBackground(round(Color.WHITE, 14, C_LINE));
+        modelPanel.setPadding(dp(14), dp(10), dp(14), dp(10));
+        modelText = new TextView(this);
+        modelText.setTextSize(14);
+        modelText.setTextColor(C_TEXT);
+        modelPanel.addView(modelText);
+        dlBar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        dlBar.setMax(1000);
+        dlBar.setVisibility(View.GONE);
+        modelPanel.addView(dlBar);
+        dlBtn = new Button(this);
+        dlBtn.setAllCaps(false);
+        dlBtn.setOnClickListener(v -> download());
+        modelPanel.addView(dlBtn);
+        LinearLayout.LayoutParams mp = new LinearLayout.LayoutParams(-1, -2);
+        mp.topMargin = dp(8);
+        root.addView(modelPanel, mp);
+
         recBtn = new Button(this);
         recBtn.setAllCaps(false);
         recBtn.setTextSize(18);
         recBtn.setTypeface(Typeface.DEFAULT_BOLD);
         recBtn.setTextColor(Color.WHITE);
         recBtn.setOnClickListener(v -> toggleRecording());
-        LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-1, dp(64));
+        LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-1, dp(60));
         rp.topMargin = dp(8);
         root.addView(recBtn, rp);
 
         status = new TextView(this);
         status.setTextSize(13);
-        status.setTextColor(Color.parseColor("#6B6B70"));
+        status.setTextColor(C_MUTED);
         status.setPadding(dp(4), dp(6), dp(4), dp(2));
         root.addView(status);
 
-        // Sohbet
         chatScroll = new ScrollView(this);
         chat = new LinearLayout(this);
         chat.setOrientation(LinearLayout.VERTICAL);
-        chat.setPadding(0, dp(8), 0, dp(8));
+        chat.setPadding(0, dp(4), 0, dp(8));
         chatScroll.addView(chat);
         root.addView(chatScroll, new LinearLayout.LayoutParams(-1, 0, 1));
 
-        // 10 hazır mesaj
-        HorizontalScrollView chipsScroll = new HorizontalScrollView(this);
-        chipsScroll.setHorizontalScrollBarEnabled(false);
-        LinearLayout chips = new LinearLayout(this);
-        for (String[] q : QUICK) {
-            Button b = flatButton(q[0]);
-            b.setBackground(round(Color.WHITE, 18, Color.parseColor("#D8D8DC")));
-            b.setOnClickListener(v -> ask(q[0], q[1], q[2]));
-            LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(-2, dp(40));
-            cp.rightMargin = dp(6);
-            chips.addView(b, cp);
+        // Düşünme süresi
+        LinearLayout thinkRow = new LinearLayout(this);
+        thinkRow.setGravity(Gravity.CENTER_VERTICAL);
+        TextView tl = new TextView(this);
+        tl.setText("Düşünme:");
+        tl.setTextColor(C_MUTED);
+        tl.setTextSize(13);
+        thinkRow.addView(tl);
+        HorizontalScrollView ts = new HorizontalScrollView(this);
+        ts.setHorizontalScrollBarEnabled(false);
+        LinearLayout tbs = new LinearLayout(this);
+        for (int i = 0; i < THINK_LABELS.length; i++) {
+            final int idx = i;
+            Button b = flat(THINK_LABELS[i]);
+            b.setTextSize(13);
+            b.setOnClickListener(v -> {
+                Store.prefs(this).edit().putInt("think", idx).apply();
+                paintThink();
+            });
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-2, dp(34));
+            p.leftMargin = dp(6);
+            tbs.addView(b, p);
+            thinkButtons.add(b);
         }
-        chipsScroll.addView(chips);
-        root.addView(chipsScroll);
+        ts.addView(tbs);
+        thinkRow.addView(ts);
+        root.addView(thinkRow);
 
-        // Mesaj kutusu
-        LinearLayout bottom = new LinearLayout(this);
-        bottom.setGravity(Gravity.CENTER_VERTICAL);
-        bottom.setPadding(0, dp(8), 0, 0);
-        input = new EditText(this);
-        input.setHint("Kayıtların hakkında bir şey sor…");
-        input.setTextSize(16);
-        input.setMaxLines(4);
-        input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE
-                | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
-        input.setImeOptions(EditorInfo.IME_ACTION_SEND);
-        input.setBackground(round(Color.WHITE, 22, Color.parseColor("#D8D8DC")));
-        input.setPadding(dp(16), dp(10), dp(16), dp(10));
-        bottom.addView(input, new LinearLayout.LayoutParams(0, -2, 1));
-        Button send = new Button(this);
-        send.setText("➤");
-        send.setTextSize(20);
-        send.setTextColor(Color.WHITE);
-        send.setBackground(round(Color.parseColor("#2F6FEB"), 24, 0));
-        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(dp(48), dp(48));
-        sp.leftMargin = dp(8);
-        bottom.addView(send, sp);
-        send.setOnClickListener(v -> sendTyped());
-        root.addView(bottom);
+        // 10 hazır istek (iki satır, yana kaydırılır)
+        HorizontalScrollView qs = new HorizontalScrollView(this);
+        qs.setHorizontalScrollBarEnabled(false);
+        LinearLayout rows = new LinearLayout(this);
+        rows.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout r1 = new LinearLayout(this), r2 = new LinearLayout(this);
+        rows.addView(r1);
+        rows.addView(r2);
+        for (int i = 0; i < Brain.QUICK.length; i++) {
+            Brain.Quick q = Brain.QUICK[i];
+            Button b = flat(q.label);
+            b.setBackground(round(Color.WHITE, 18, C_LINE));
+            b.setOnClickListener(v -> ask(q));
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-2, dp(42));
+            p.rightMargin = dp(6);
+            p.topMargin = dp(6);
+            (i < 5 ? r1 : r2).addView(b, p);
+            quickButtons.add(b);
+        }
+        qs.addView(rows);
+        root.addView(qs);
+
+        stopBtn = new Button(this);
+        stopBtn.setAllCaps(false);
+        stopBtn.setText("■  Durdur");
+        stopBtn.setTextColor(Color.WHITE);
+        stopBtn.setBackground(round(C_TEXT, 18, 0));
+        stopBtn.setVisibility(View.GONE);
+        stopBtn.setOnClickListener(v -> brain.cancel());
+        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(-1, dp(44));
+        sp.topMargin = dp(6);
+        root.addView(stopBtn, sp);
 
         setContentView(root);
+        paintThink();
+        addBubble("Merhaba! Ben tamamen bu cihazda çalışan bir yapay zekâyım; kayıtların hiçbir yere gönderilmez.\n\n" +
+                "Kırmızı düğmeye basınca sen durdurana kadar kaydederim. Her 5 dakikalık parça bittiğinde " +
+                "sessiz kısımları atlayıp yazıya dökerim. Sonra aşağıdaki 10 istekten birine dokun.", false);
 
-        addBubble("Merhaba! Kayıt düğmesine bastığında, sen durdurana kadar sesi kaydederim. " +
-                "Kayıtlar 30 dakikalık parçalar hâlinde seçtiğin klasöre kaydedilir ve otomatik olarak yazıya dökülür. " +
-                "Sonra aşağıdaki hazır mesajlarla ya da kendi sorunla kayıtlarını özetleyebilirim.", false);
-
-        if (Store.tree(this) == null || Gemini.key(this).isEmpty()) showSettings();
+        if (Store.tree(this) == null) showSettings();
     }
 
     @Override
     protected void onResume() {
         super.onResume();
-        Transcriber.listener = this::refresh;
-        Transcriber.kick(this);
+        UiBus.listener = this::refresh;
+        RecordService.transcribeLater(this);
         handler.removeCallbacks(tick);
         handler.post(tick);
     }
@@ -182,22 +218,58 @@ public class MainActivity extends Activity {
     @Override
     protected void onPause() {
         super.onPause();
-        Transcriber.listener = null;
+        UiBus.listener = null;
         handler.removeCallbacks(tick);
     }
 
+    @Override
+    public void onTrimMemory(int level) {
+        super.onTrimMemory(level);
+        // Ekran arkaya geçince ve iş yokken modeli bellekten çıkar
+        if (level >= TRIM_MEMORY_UI_HIDDEN && !busy) worker.execute(brain::release);
+    }
+
+    @Override
+    protected void onDestroy() {
+        brain.cancel();
+        worker.execute(brain::release);
+        worker.shutdown();
+        super.onDestroy();
+    }
+
     private void refresh() {
-        if (RecordService.running) {
+        if (RecordService.recording) {
             long s = (System.currentTimeMillis() - RecordService.startedAt) / 1000;
             recBtn.setText(String.format(Locale.US, "■  Kaydı durdur   %02d:%02d:%02d", s / 3600, (s / 60) % 60, s % 60));
-            recBtn.setBackground(round(Color.parseColor("#1C1C1E"), 16, 0));
+            recBtn.setBackground(round(C_TEXT, 16, 0));
         } else {
             recBtn.setText("●  Kaydı başlat");
-            recBtn.setBackground(round(Color.parseColor("#E5484D"), 16, 0));
+            recBtn.setBackground(round(C_RED, 16, 0));
         }
-        String st = RecordService.lastError != null ? RecordService.lastError : Transcriber.status;
-        if (st == null || st.isEmpty()) st = "Klasör: " + Store.folderLabel(this);
+        String st = RecordService.lastError != null ? RecordService.lastError : RecordService.work;
+        if (st == null || st.isEmpty()) st = "Klasör: " + Store.folderLabel(this) + "  ·  " + Device.threads() + " hızlı çekirdek";
         status.setText(st);
+
+        boolean ready = Models.ready(this);
+        if (!ready && dlBar.getVisibility() != View.VISIBLE) {
+            Models.Llm m = Models.llm(this);
+            long mb = (m.approxBytes + Models.WHISPER_BYTES) / (1024 * 1024);
+            modelText.setText("Yapay zekâ modellerinin bir kez indirilmesi gerekiyor (≈" + mb + " MB). " +
+                    "Wi-Fi önerilir. Sonrasında internet gerekmez.\nSeçili model: " + m.label);
+            dlBtn.setText("Modelleri indir");
+            dlBtn.setEnabled(true);
+        }
+        modelPanel.setVisibility(ready ? View.GONE : View.VISIBLE);
+    }
+
+    private void paintThink() {
+        int sel = Store.prefs(this).getInt("think", 1);
+        for (int i = 0; i < thinkButtons.size(); i++) {
+            Button b = thinkButtons.get(i);
+            boolean on = i == sel;
+            b.setBackground(round(on ? C_BLUE : Color.WHITE, 17, on ? 0 : C_LINE));
+            b.setTextColor(on ? Color.WHITE : C_TEXT);
+        }
     }
 
     private TextView addBubble(String text, boolean mine) {
@@ -206,10 +278,10 @@ public class MainActivity extends Activity {
         t.setTextSize(16);
         t.setTextIsSelectable(true);
         t.setLineSpacing(0, 1.15f);
-        t.setTextColor(mine ? Color.WHITE : Color.parseColor("#1C1C1E"));
+        t.setTextColor(mine ? Color.WHITE : C_TEXT);
         t.setPadding(dp(14), dp(10), dp(14), dp(10));
-        t.setBackground(round(mine ? Color.parseColor("#2F6FEB") : Color.WHITE, 18, 0));
-        t.setMaxWidth((int) (getResources().getDisplayMetrics().widthPixels * 0.85));
+        t.setBackground(round(mine ? C_BLUE : Color.WHITE, 18, 0));
+        t.setMaxWidth((int) (getResources().getDisplayMetrics().widthPixels * 0.88));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
         lp.gravity = mine ? Gravity.END : Gravity.START;
         lp.topMargin = dp(6);
@@ -222,87 +294,134 @@ public class MainActivity extends Activity {
         chatScroll.post(() -> chatScroll.fullScroll(View.FOCUS_DOWN));
     }
 
-    // ---------- Yapay zekâ ----------
+    // ---------------- Yapay zekâ ----------------
 
-    private void sendTyped() {
-        String q = input.getText().toString().trim();
-        if (q.isEmpty()) return;
-        input.setText("");
-        ask(q, q, "all");
-    }
+    private void ask(Brain.Quick q) {
+        if (busy) return;
+        if (!Models.ready(this)) { Toast.makeText(this, "Önce modelleri indirin", Toast.LENGTH_LONG).show(); return; }
+        if (Store.tree(this) == null) { showSettings(); return; }
+        int think = THINK_VALUES[Store.prefs(this).getInt("think", 1)];
 
-    private void ask(String shown, String question, String range) {
-        if (Gemini.key(this).isEmpty() || Store.tree(this) == null) { showSettings(); return; }
-        addBubble(shown, true);
-        TextView answer = addBubble("Düşünüyorum…", false);
-        List<String[]> hist = new ArrayList<>(history);
-        Context app = getApplicationContext();
+        addBubble(q.label, true);
+        TextView thought = addBubble("", false);
+        thought.setTextSize(13);
+        thought.setTextColor(C_MUTED);
+        thought.setTypeface(Typeface.defaultFromStyle(Typeface.ITALIC));
+        thought.setBackground(round(Color.parseColor("#ECECF0"), 14, 0));
+        thought.setVisibility(View.GONE);
+        TextView answer = addBubble("…", false);
 
-        worker.execute(() -> {
-            String out;
-            try {
-                long[] r = range(range);
-                String ctx = Store.buildContext(app, r[0], r[1], "last".equals(range));
-                if (ctx.isEmpty() && !"all".equals(range)) {
-                    out = "Bu dönem için yazıya dökülmüş ses kaydı bulamadım." +
-                            (Transcriber.status.isEmpty() ? "" : "\n(" + Transcriber.status + ")");
-                } else {
-                    out = Gemini.ask(app, ctx, hist, question);
+        StringBuilder thinkText = new StringBuilder(), ansText = new StringBuilder();
+        final boolean[] expanded = {false};
+        final int[] thinkTokens = {0};
+        final String[] stat = {""};
+        thought.setOnClickListener(v -> { expanded[0] = !expanded[0]; });
+
+        Runnable paint = () -> {
+            if (thinkText.length() > 0) {
+                thought.setVisibility(View.VISIBLE);
+                synchronized (thinkText) {
+                    thought.setText(expanded[0]
+                            ? "💭 " + thinkText.toString().trim() + "\n(gizlemek için dokun)"
+                            : "💭 Düşündü: " + thinkTokens[0] + " adım (görmek için dokun)");
                 }
-            } catch (Exception e) {
-                out = "Hata: " + e.getMessage();
             }
+            synchronized (ansText) {
+                answer.setText(ansText.length() > 0 ? ansText.toString().trim() : stat[0]);
+            }
+        };
+        Runnable painter = new Runnable() {
+            @Override public void run() {
+                paint.run();
+                if (busy) handler.postDelayed(this, 120);  // ekranı en fazla saniyede ~8 kez güncelle
+            }
+        };
+
+        setBusy(true);
+        handler.post(painter);
+        Brain.Out out = new Brain.Out() {
+            @Override public void status(String s) { stat[0] = s; }
+            @Override public boolean piece(String text, boolean thinking) {
+                if (thinking) { synchronized (thinkText) { thinkText.append(text); thinkTokens[0]++; } }
+                else { synchronized (ansText) { ansText.append(text); } }
+                return true;
+            }
+        };
+        worker.execute(() -> {
+            String err = null;
+            try {
+                brain.run(q, think, out);
+            } catch (CancellationException e) {
+                err = "(durduruldu)";
+            } catch (Throwable e) {
+                err = "Hata: " + e.getMessage();
+            }
+            String finalErr = err;
             String time = new SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.US).format(new Date());
-            Store.appendLog(app, "[" + time + "] Sen: " + question + "\n[" + time + "] Hafıza: " + out + "\n\n");
-            String result = out;
+            String logged;
+            synchronized (ansText) { logged = ansText.toString().trim(); }
+            Store.appendLog(this, "[" + time + "] Sen: " + q.label + "\n[" + time + "] Hafıza: "
+                    + (logged.isEmpty() && finalErr != null ? finalErr : logged) + "\n\n");
             handler.post(() -> {
-                answer.setText(result);
-                history.add(new String[]{"user", question});
-                history.add(new String[]{"model", result});
-                while (history.size() > 12) history.remove(0);
+                setBusy(false);
+                paint.run();
+                if (finalErr != null) {
+                    synchronized (ansText) {
+                        answer.setText(ansText.length() > 0 ? ansText.toString().trim() + "\n\n" + finalErr : finalErr);
+                    }
+                }
                 scrollDown();
             });
         });
     }
 
-    /** Zaman aralığı: {başlangıç, bitiş} milisaniye */
-    private static long[] range(String key) {
-        Calendar c = Calendar.getInstance(new Locale("tr"));
-        long now = System.currentTimeMillis() + 60_000;
-        c.set(Calendar.HOUR_OF_DAY, 0);
-        c.set(Calendar.MINUTE, 0);
-        c.set(Calendar.SECOND, 0);
-        c.set(Calendar.MILLISECOND, 0);
-        long today = c.getTimeInMillis();
-        long day = 24L * 60 * 60 * 1000;
-        switch (key) {
-            case "today": return new long[]{today, now};
-            case "yesterday": return new long[]{today - day, today};
-            case "week": {
-                c.setFirstDayOfWeek(Calendar.MONDAY);
-                c.set(Calendar.DAY_OF_WEEK, Calendar.MONDAY);
-                long w = c.getTimeInMillis();
-                if (w > today) w -= 7 * day;
-                return new long[]{w, now};
-            }
-            case "lastweek": {
-                c.setFirstDayOfWeek(Calendar.MONDAY);
-                c.set(Calendar.DAY_OF_WEEK, Calendar.MONDAY);
-                long w = c.getTimeInMillis();
-                if (w > today) w -= 7 * day;
-                return new long[]{w - 7 * day, w};
-            }
-            case "month": c.set(Calendar.DAY_OF_MONTH, 1); return new long[]{c.getTimeInMillis(), now};
-            case "3months": c.add(Calendar.MONTH, -3); return new long[]{c.getTimeInMillis(), now};
-            case "year": c.set(Calendar.DAY_OF_YEAR, 1); return new long[]{c.getTimeInMillis(), now};
-            default: return new long[]{0, now}; // "all" ve "last"
-        }
+    private void setBusy(boolean b) {
+        busy = b;
+        for (Button q : quickButtons) { q.setEnabled(!b); q.setAlpha(b ? 0.5f : 1f); }
+        stopBtn.setVisibility(b ? View.VISIBLE : View.GONE);
+        // Uzun düşünmede ekran kapanıp işlem yarıda kalmasın
+        if (b) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     }
 
-    // ---------- Kayıt ----------
+    // ---------------- Model indirme ----------------
+
+    private void download() {
+        dlBtn.setEnabled(false);
+        dlBtn.setText("İndiriliyor…");
+        dlBar.setVisibility(View.VISIBLE);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        new Thread(() -> {
+            String err = null;
+            try {
+                Models.downloadMissing(this, (what, done, total) -> handler.post(() -> {
+                    dlBar.setProgress(total > 0 ? (int) (done * 1000 / total) : 0);
+                    modelText.setText(what + ": " + (done >> 20) + " / " + (total >> 20) + " MB");
+                }));
+            } catch (Exception e) {
+                err = e.getMessage();
+            }
+            String e2 = err;
+            handler.post(() -> {
+                getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                dlBar.setVisibility(View.GONE);
+                if (e2 != null) {
+                    modelText.setText("İndirme yarıda kaldı: " + e2 + "\nTekrar basınca kaldığı yerden devam eder.");
+                    dlBtn.setText("Devam et");
+                    dlBtn.setEnabled(true);
+                } else {
+                    Toast.makeText(this, "Modeller hazır", Toast.LENGTH_SHORT).show();
+                    RecordService.transcribeLater(this);
+                }
+                refresh();
+            });
+        }, "indirme").start();
+    }
+
+    // ---------------- Kayıt ----------------
 
     private void toggleRecording() {
-        if (RecordService.running) {
+        if (RecordService.recording) {
             startService(new Intent(this, RecordService.class).setAction(RecordService.ACTION_STOP));
             handler.postDelayed(this::refresh, 300);
             return;
@@ -314,12 +433,9 @@ public class MainActivity extends Activity {
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
                 != PackageManager.PERMISSION_GRANTED)
             need.add(Manifest.permission.POST_NOTIFICATIONS);
-        if (!need.isEmpty()) {
-            requestPermissions(need.toArray(new String[0]), REQ_PERM);
-            return;
-        }
+        if (!need.isEmpty()) { requestPermissions(need.toArray(new String[0]), REQ_PERM); return; }
         RecordService.lastError = null;
-        startForegroundService(new Intent(this, RecordService.class));
+        startForegroundService(new Intent(this, RecordService.class).setAction(RecordService.ACTION_START));
         handler.removeCallbacks(tick);
         handler.postDelayed(tick, 300);
     }
@@ -327,26 +443,24 @@ public class MainActivity extends Activity {
     @Override
     public void onRequestPermissionsResult(int code, String[] perms, int[] results) {
         if (code != REQ_PERM) return;
-        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-            toggleRecording();
-        } else {
-            Toast.makeText(this, "Kayıt için mikrofon izni gerekli", Toast.LENGTH_LONG).show();
-        }
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) toggleRecording();
+        else Toast.makeText(this, "Kayıt için mikrofon izni gerekli", Toast.LENGTH_LONG).show();
     }
 
-    // ---------- Ayarlar ----------
+    // ---------------- Ayarlar ----------------
 
     private void showSettings() {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp(20), dp(8), dp(20), 0);
 
-        TextView info = new TextView(this);
-        info.setText("1) Kayıtların saklanacağı klasörü seç.\n" +
-                "2) Gemini API anahtarını yapıştır. Ücretsiz almak için: aistudio.google.com/apikey");
-        info.setTextSize(14);
-        box.addView(info);
-
+        TextView h1 = new TextView(this);
+        h1.setText("Kayıt klasörü");
+        h1.setTypeface(Typeface.DEFAULT_BOLD);
+        box.addView(h1);
+        folderLabelInDialog = new TextView(this);
+        folderLabelInDialog.setText("Seçili: " + Store.folderLabel(this));
+        box.addView(folderLabelInDialog);
         Button folder = new Button(this);
         folder.setAllCaps(false);
         folder.setText("📁 Klasör seç");
@@ -357,32 +471,43 @@ public class MainActivity extends Activity {
             startActivityForResult(i, REQ_FOLDER);
         });
         box.addView(folder);
-        pendingFolderLabel = new TextView(this);
-        pendingFolderLabel.setText("Seçili: " + Store.folderLabel(this));
-        box.addView(pendingFolderLabel);
 
-        EditText key = new EditText(this);
-        key.setHint("Gemini API anahtarı");
-        key.setSingleLine(true);
-        key.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        key.setText(Gemini.key(this));
-        box.addView(key);
-
-        EditText model = new EditText(this);
-        model.setHint("Model (boş = gemini-flash-latest)");
-        model.setSingleLine(true);
-        model.setText(Store.prefs(this).getString("model", ""));
-        box.addView(model);
+        TextView h2 = new TextView(this);
+        h2.setText("\nYapay zekâ modeli");
+        h2.setTypeface(Typeface.DEFAULT_BOLD);
+        box.addView(h2);
+        long ramGb = Math.round(Device.totalRam(this) / (1024.0 * 1024 * 1024));
+        TextView info = new TextView(this);
+        info.setText("Bu cihaz: " + ramGb + " GB RAM, " + Runtime.getRuntime().availableProcessors()
+                + " çekirdek (" + Device.threads() + " hızlı çekirdek kullanılır)");
+        box.addView(info);
+        RadioGroup rg = new RadioGroup(this);
+        String[] ids = {"auto", Models.SMALL.id, Models.LARGE.id};
+        String[] labels = {"Otomatik (cihaza göre)", Models.SMALL.label, Models.LARGE.label};
+        String cur = Store.prefs(this).getString("llm", "auto");
+        for (int i = 0; i < ids.length; i++) {
+            RadioButton rb = new RadioButton(this);
+            rb.setText(labels[i]);
+            rb.setId(View.generateViewId());
+            rb.setTag(ids[i]);
+            rg.addView(rb);
+            if (ids[i].equals(cur)) rg.check(rb.getId());
+        }
+        box.addView(rg);
 
         new AlertDialog.Builder(this)
                 .setTitle("Ayarlar")
                 .setView(box)
                 .setPositiveButton("Kaydet", (d, w) -> {
-                    Store.prefs(this).edit()
-                            .putString("key", key.getText().toString().trim())
-                            .putString("model", model.getText().toString().trim())
-                            .apply();
-                    Transcriber.kick(this);
+                    View sel = rg.findViewById(rg.getCheckedRadioButtonId());
+                    if (sel != null) {
+                        String pick = (String) sel.getTag();
+                        if (!pick.equals(Store.prefs(this).getString("llm", "auto"))) {
+                            Store.prefs(this).edit().putString("llm", pick).apply();
+                            worker.execute(brain::release);
+                            if (Models.ready(this)) Models.cleanup(this);
+                        }
+                    }
                     refresh();
                 })
                 .setNegativeButton("Kapat", null)
@@ -399,22 +524,24 @@ public class MainActivity extends Activity {
                     Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
         } catch (SecurityException ignored) { }
         Store.prefs(this).edit().putString("tree", tree.toString()).apply();
-        if (pendingFolderLabel != null) pendingFolderLabel.setText("Seçili: " + Store.folderLabel(this));
+        if (folderLabelInDialog != null) folderLabelInDialog.setText("Seçili: " + Store.folderLabel(this));
         refresh();
-        Transcriber.kick(this);
+        RecordService.transcribeLater(this);
     }
 
-    // ---------- Yardımcılar ----------
+    // ---------------- Yardımcılar ----------------
 
-    private Button flatButton(String text) {
+    private Button flat(String text) {
         Button b = new Button(this);
         b.setText(text);
         b.setAllCaps(false);
         b.setTextSize(14);
-        b.setTextColor(Color.parseColor("#1C1C1E"));
+        b.setTextColor(C_TEXT);
         b.setBackgroundColor(Color.TRANSPARENT);
         b.setMinWidth(0);
         b.setMinimumWidth(0);
+        b.setMinHeight(0);
+        b.setMinimumHeight(0);
         b.setPadding(dp(14), 0, dp(14), 0);
         return b;
     }
