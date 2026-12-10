@@ -4,7 +4,11 @@ import android.app.Activity;
 import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.net.Uri;
 import android.net.VpnService;
+import android.os.Build;
+import android.os.PowerManager;
+import android.provider.Settings;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -24,7 +28,7 @@ public class MainActivity extends Activity {
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private TextView status, stats, listInfo, recentView;
-    private Button toggle, update;
+    private Button toggle, update, battery;
 
     private final Runnable refresher = new Runnable() {
         @Override
@@ -57,6 +61,18 @@ public class MainActivity extends Activity {
         toggle = new Button(this);
         toggle.setOnClickListener(v -> onToggle());
         root.addView(toggle);
+
+        battery = new Button(this);
+        battery.setText("Arka planda kapanmasın (pil kısıtlamasını kaldır)");
+        battery.setOnClickListener(v -> {
+            try {
+                startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                        Uri.parse("package:" + getPackageName())));
+            } catch (Exception e) {
+                startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
+            }
+        });
+        root.addView(battery);
 
         stats = text("", 15);
         stats.setPadding(0, dp(16), 0, 0);
@@ -102,6 +118,9 @@ public class MainActivity extends Activity {
             handler.postDelayed(this::refresh, 300);
             return;
         }
+        if (Build.VERSION.SDK_INT >= 33) {
+            requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 2);
+        }
         Intent consent = VpnService.prepare(this);
         if (consent != null) {
             startActivityForResult(consent, REQ_VPN);
@@ -114,7 +133,7 @@ public class MainActivity extends Activity {
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode == REQ_VPN && resultCode == RESULT_OK) {
-            startService(new Intent(this, GuardVpnService.class).setAction(GuardVpnService.ACTION_START));
+            startForegroundService(new Intent(this, GuardVpnService.class).setAction(GuardVpnService.ACTION_START));
             handler.postDelayed(this::refresh, 500);
         }
     }
@@ -134,6 +153,9 @@ public class MainActivity extends Activity {
 
     private void refresh() {
         boolean on = GuardVpnService.running;
+        PowerManager pm = getSystemService(PowerManager.class);
+        battery.setVisibility(pm.isIgnoringBatteryOptimizations(getPackageName())
+                ? android.view.View.GONE : android.view.View.VISIBLE);
         status.setText(on ? "Koruma AÇIK" : "Koruma KAPALI");
         status.setTextColor(on ? Color.rgb(0x1B, 0x7F, 0x3B) : Color.rgb(0xB3, 0x26, 0x1E));
         toggle.setText(on ? "Korumayı kapat" : "Korumayı aç");

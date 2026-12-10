@@ -1,6 +1,12 @@
 package com.kalkan.guard;
 
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
 import android.content.Intent;
+import android.content.pm.ServiceInfo;
+import android.os.Build;
 import android.content.pm.PackageManager;
 import android.net.VpnService;
 import android.os.ParcelFileDescriptor;
@@ -69,6 +75,7 @@ public class GuardVpnService extends VpnService {
     }
 
     private synchronized void startVpn() {
+        goForeground(); // startForegroundService sonrası 5 sn içinde zorunlu
         if (running) return;
         Blocklist.load(this);
 
@@ -85,7 +92,11 @@ public class GuardVpnService extends VpnService {
         }
 
         tun = b.establish();
-        if (tun == null) return; // Kullanıcı VPN iznini vermedi.
+        if (tun == null) { // Kullanıcı VPN iznini vermedi.
+            stopForeground(STOP_FOREGROUND_REMOVE);
+            stopSelf();
+            return;
+        }
 
         tunOut = new FileOutputStream(tun.getFileDescriptor());
         pool = Executors.newFixedThreadPool(8);
@@ -98,8 +109,29 @@ public class GuardVpnService extends VpnService {
         }, "kalkan-update").start();
     }
 
+    private void goForeground() {
+        NotificationManager nm = getSystemService(NotificationManager.class);
+        nm.createNotificationChannel(new NotificationChannel(
+                "kalkan", "Koruma durumu", NotificationManager.IMPORTANCE_LOW));
+        PendingIntent open = PendingIntent.getActivity(this, 0,
+                new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
+        Notification n = new Notification.Builder(this, "kalkan")
+                .setSmallIcon(android.R.drawable.ic_lock_lock)
+                .setContentTitle("Kalkan koruma açık")
+                .setContentText("Zararlı siteler engelleniyor")
+                .setContentIntent(open)
+                .setOngoing(true)
+                .build();
+        if (Build.VERSION.SDK_INT >= 34) {
+            startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
+        } else {
+            startForeground(1, n);
+        }
+    }
+
     private synchronized void stopVpn() {
         running = false;
+        stopForeground(STOP_FOREGROUND_REMOVE);
         if (pool != null) pool.shutdownNow();
         pool = null;
         if (tun != null) {
