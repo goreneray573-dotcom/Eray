@@ -1,0 +1,5 @@
+# Kalkan - yerleşik başlangıç listesi
+# Liste internetten güncellenene kadar kullanılır.
+# Test için: tarayıcıda malware.testcategory.com adresini açın, engellenmeli.
+malware.testcategory.com
+phishing.testcategory.com
