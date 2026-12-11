@@ -111,8 +111,9 @@ public class FileScanner {
                 level = Math.max(level, Finding.DIKKAT);
             } else {
                 reasons.addAll(r.reasons);
-                if (r.score >= 6) level = Math.max(level, Finding.TEHLIKE);
-                else if (r.score >= 3) level = Math.max(level, Finding.DIKKAT);
+                boolean strong = !r.accessibilityServices.isEmpty() || !r.adminReceivers.isEmpty();
+                if (r.score >= 7 && strong) level = Math.max(level, Finding.TEHLIKE);
+                else if (r.score >= 5) level = Math.max(level, Finding.DIKKAT);
                 else if (level == Finding.TEMIZ) reasons.add("APK dosyası — belirgin risk görülmedi");
             }
         } else if (WIN_EXEC.contains(ext) && level == Finding.TEMIZ) {

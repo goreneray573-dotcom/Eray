@@ -91,15 +91,12 @@ public class AppScanner {
                 }
             }
 
-            String installer = installerOf(pm, pi.packageName);
-            boolean trusted = system || (installer != null && TRUSTED_STORES.contains(installer));
-            if (!trusted) r.add(2, "Mağaza dışından yüklenmiş" + (installer == null ? "" : " (" + installer + ")"));
-
-            if (!system && pm.getLaunchIntentForPackage(pi.packageName) == null && r.score > 0)
-                r.add(2, "Ana ekranda simgesi yok (gizlenmiş olabilir)");
+            // Kaynak: sistem / önceden yüklü / mağaza => güvenilir. Sadece paket yükleyiciyle
+            // (dosyadan, tarayıcıdan, mesajdan) kurulanlar "mağaza dışı" sayılır.
+            Source src = sourceOf(pm, pi.packageName, ai, system);
 
             boolean hashHit = false;
-            if (!system && ai.sourceDir != null) {
+            if (ai.sourceDir != null) {
                 File apk = new File(ai.sourceDir);
                 if (apk.length() <= MAX_HASH && db.contains(SignatureDb.sha256(apk))) hashHit = true;
             }
@@ -108,12 +105,18 @@ public class AppScanner {
             if (hashHit) {
                 level = Finding.TEHLIKE;
                 r.reasons.add(0, "BİLİNEN ZARARLI YAZILIM İMZASI EŞLEŞTİ");
-            } else if (r.score >= 6) {
-                level = trusted ? Finding.DIKKAT : Finding.TEHLIKE;
-            } else if (r.score >= 3) {
-                level = Finding.DIKKAT;
+            } else if (src.trusted) {
+                // Telefonla gelen ve mağazadan kurulan uygulamalar (Samsung, WhatsApp, Facebook...)
+                // çok izin ister; bu normaldir. Bunlar yalnızca imza eşleşirse işaretlenir.
+                continue;
             } else {
-                continue; // temiz: listeye eklenmez
+                r.add(2, "Mağaza dışından yüklenmiş" + (src.name == null ? "" : " (" + src.name + ")"));
+                if (pm.getLaunchIntentForPackage(pi.packageName) == null && r.score > 2)
+                    r.add(2, "Ana ekranda simgesi yok (gizlenmiş olabilir)");
+                boolean strong = a11yOn || r.reasons.toString().contains("ŞU AN ETKİN");
+                if (r.score >= 7 && strong) level = Finding.TEHLIKE;
+                else if (r.score >= 5) level = Finding.DIKKAT;
+                else continue;
             }
 
             StringBuilder d = new StringBuilder(pi.packageName);
@@ -124,18 +127,43 @@ public class AppScanner {
         return out;
     }
 
+    static class Source { boolean trusted; String name; }
+
     @SuppressWarnings("deprecation")
-    static String installerOf(PackageManager pm, String pkg) {
+    static Source sourceOf(PackageManager pm, String pkg, ApplicationInfo ai, boolean system) {
+        Source s = new Source();
+        String installing = null, initiating = null;
         try {
             if (Build.VERSION.SDK_INT >= 30) {
-                InstallSourceInfo s = pm.getInstallSourceInfo(pkg);
-                String n = s.getInitiatingPackageName();
-                if (n == null) n = s.getInstallingPackageName();
-                return n;
+                InstallSourceInfo info = pm.getInstallSourceInfo(pkg);
+                installing = info.getInstallingPackageName();
+                initiating = info.getInitiatingPackageName();
+            } else {
+                installing = pm.getInstallerPackageName(pkg);
             }
-            return pm.getInstallerPackageName(pkg);
+        } catch (Exception ignored) { }
+        s.name = initiating != null ? initiating : installing;
+
+        if (system) { s.trusted = true; return s; }
+        if ((installing != null && TRUSTED_STORES.contains(installing))
+                || (initiating != null && TRUSTED_STORES.contains(initiating))) { s.trusted = true; return s; }
+        // Yükleyici yoksa: telefonla birlikte gelen (Samsung'un kaldırılabilir hazır uygulamaları,
+        // operatör uygulamaları) ya da bilgisayardan kurulmuş demektir.
+        if (installing == null && initiating == null) { s.trusted = true; return s; }
+        // Yükleyici bir sistem uygulaması ama paket yükleyici değilse (Samsung/Google kurulum
+        // sihirbazı, Smart Switch, operatör yükleyicisi) => önceden yüklü sayılır.
+        String inst = installing != null ? installing : initiating;
+        if (!inst.contains("packageinstaller") && isSystemApp(pm, inst)) { s.trusted = true; return s; }
+        s.trusted = false;
+        return s;
+    }
+
+    static boolean isSystemApp(PackageManager pm, String pkg) {
+        try {
+            ApplicationInfo a = pm.getApplicationInfo(pkg, 0);
+            return (a.flags & ApplicationInfo.FLAG_SYSTEM) != 0;
         } catch (Exception e) {
-            return null;
+            return false;
         }
     }
 }

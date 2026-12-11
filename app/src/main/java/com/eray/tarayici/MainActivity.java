@@ -113,7 +113,7 @@ public class MainActivity extends Activity {
         row2.setOrientation(LinearLayout.HORIZONTAL);
         row2.setGravity(Gravity.CENTER_VERTICAL);
         cbSystem = new CheckBox(this);
-        cbSystem.setText("Sistem uygulamaları da");
+        cbSystem.setText("Sistem uygulamalarının imzasını da kontrol et");
         cbSystem.setTextSize(13);
         row2.addView(cbSystem, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         Button sig = new Button(this);
@@ -251,7 +251,7 @@ public class MainActivity extends Activity {
             if (files) s.append(fileCount).append(" dosya");
             s.append(" tarandı (").append(sec).append(" sn).\n");
             if (danger == 0 && warn == 0) s.append("✅ Tehdit bulunamadı.");
-            else s.append("🔴 ").append(danger).append(" tehlikeli   🟠 ").append(warn).append(" şüpheli");
+            else s.append("🔴 ").append(danger).append(" tehlikeli   🟠 ").append(warn).append(" kontrol edilmeli");
             final String msg = s.toString();
             runOnUiThread(() -> {
                 results.clear();
@@ -486,7 +486,7 @@ public class MainActivity extends Activity {
             texts.setOrientation(LinearLayout.VERTICAL);
             texts.setPadding(dp(12), dp(10), dp(12), dp(10));
             TextView t = new TextView(MainActivity.this);
-            String tag = f.level == Finding.TEHLIKE ? "TEHLİKELİ" : f.level == Finding.DIKKAT ? "ŞÜPHELİ" : "DÜŞÜK RİSK";
+            String tag = f.level == Finding.TEHLIKE ? "TEHLİKELİ" : f.level == Finding.DIKKAT ? "KONTROL EDİN" : "BİLGİ";
             t.setText(tag + " · " + f.title);
             t.setTextColor(color);
             t.setTypeface(Typeface.DEFAULT_BOLD);
