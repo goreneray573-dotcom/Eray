@@ -91,7 +91,7 @@ public class MainActivity extends Activity {
         body.setOrientation(LinearLayout.VERTICAL);
         body.setPadding(dp(14), dp(12), dp(14), 0);
 
-        btnFull = bigButton("⚡  TAM TARAMA", BLUE);
+        btnFull = bigButton("⚡  TAM DERİN TARAMA", BLUE);
         btnFull.setOnClickListener(v -> startFiles(true));
         body.addView(btnFull);
 
@@ -124,7 +124,7 @@ public class MainActivity extends Activity {
         body.addView(row2);
 
         status = new TextView(this);
-        status.setText("Taramak için bir düğmeye basın.");
+        status.setText("Derin tarama her dosyayı baştan sona okur ve içini inceler. İnternet gerekmez.");
         status.setTextSize(14);
         status.setTextColor(0xFF263238);
         status.setPadding(0, dp(6), 0, dp(4));
@@ -177,6 +177,8 @@ public class MainActivity extends Activity {
 
     private void setRunning(boolean r) {
         running = r;
+        if (r) getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        else getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         progress.setVisibility(r ? View.VISIBLE : View.GONE);
         btnCancel.setVisibility(r ? View.VISIBLE : View.GONE);
         btnApps.setEnabled(!r);
@@ -216,6 +218,7 @@ public class MainActivity extends Activity {
         worker.execute(() -> {
             List<Finding> found = new ArrayList<>();
             int appCount = 0, fileCount = 0;
+            long fileBytes = 0;
             if (apps) {
                 final int[] total = {0};
                 found.addAll(new AppScanner(this, db).scan(sys, new AppScanner.Progress() {
@@ -230,13 +233,19 @@ public class MainActivity extends Activity {
             if (files && !cancel) {
                 File root = Environment.getExternalStorageDirectory();
                 FileScanner fs = new FileScanner(this, db);
+                final long f0 = System.currentTimeMillis();
                 found.addAll(fs.scan(root, new FileScanner.Progress() {
-                    public void update(int n, String path) {
-                        ui("Dosyalar taranıyor (" + n + "): " + path.replace(root.getAbsolutePath(), ""));
+                    public void update(int n, long b, String path) {
+                        double sec = Math.max(0.5, (System.currentTimeMillis() - f0) / 1000.0);
+                        ui("Derin tarama: " + n + " dosya, " + FileScanner.human(b) + " okundu ("
+                                + Math.round(b / sec / 1048576) + " MB/sn, "
+                                + Runtime.getRuntime().availableProcessors() + " çekirdek)\n"
+                                + path.replace(root.getAbsolutePath(), ""));
                     }
                     public boolean cancelled() { return cancel; }
                 }));
                 fileCount = fs.scannedFiles;
+                fileBytes = fs.bytes.get();
             }
             found.sort((a, b) -> b.level - a.level);
             int danger = 0, warn = 0;
@@ -248,7 +257,7 @@ public class MainActivity extends Activity {
             StringBuilder s = new StringBuilder(cancel ? "Durduruldu. " : "Tarama bitti. ");
             if (apps) s.append(appCount).append(" uygulama");
             if (apps && files) s.append(", ");
-            if (files) s.append(fileCount).append(" dosya");
+            if (files) s.append(fileCount).append(" dosya (").append(FileScanner.human(fileBytes)).append(")");
             s.append(" tarandı (").append(sec).append(" sn).\n");
             if (danger == 0 && warn == 0) s.append("✅ Tehdit bulunamadı.");
             else s.append("🔴 ").append(danger).append(" tehlikeli   🟠 ").append(warn).append(" kontrol edilmeli");

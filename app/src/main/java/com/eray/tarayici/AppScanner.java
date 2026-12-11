@@ -98,7 +98,7 @@ public class AppScanner {
             boolean hashHit = false;
             if (ai.sourceDir != null) {
                 File apk = new File(ai.sourceDir);
-                if (apk.length() <= MAX_HASH && db.contains(SignatureDb.sha256(apk))) hashHit = true;
+                if (db.contains(SignatureDb.sha256(apk))) hashHit = true;
             }
 
             int level;
