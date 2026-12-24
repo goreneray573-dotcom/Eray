@@ -153,7 +153,7 @@ fun shareText(c: Context, t: String) = try { c.startActivity(Intent.createChoose
 @Composable private fun RoomLine(r: RoomRow, typer: String?, online: Boolean, modifier: Modifier, onClick: () -> Unit, onLong: () -> Unit) {
     val look = LocalLook.current; val room = r.room
     Row(modifier.fillMaxWidth().combinedClickable(onLongClick = onLong, onClick = onClick).padding(20.dp, 11.dp), verticalAlignment = Alignment.CenterVertically) {
-        Face(room.emoji, room.id.hashCode(), 54.dp, online = online)
+        Face(room.emoji, r.color, 54.dp, online = online)
         Column(Modifier.weight(1f).padding(start = 14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(room.title, Modifier.weight(1f, false), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)

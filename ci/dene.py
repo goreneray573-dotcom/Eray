@@ -82,9 +82,10 @@ def main():
     # Ekran kapalı + derin uyku
     d.press('home'); time.sleep(1); sh('cmd media_session volume --stream 4 --set 3'); d.screen_off(); sh('dumpsys battery unplug; dumpsys deviceidle enable; dumpsys deviceidle force-idle'); time.sleep(20)
     print('uyku:', sh('dumpsys deviceidle get deep').strip(), '| ekran:', re.findall(r'mWakefulness=\w+', sh('dumpsys power'))[:1])
-    h = horns(); t0 = time.time(); p.text(T, 'Uyuyor musun? Maç başlıyor!'); v = wait_horn(h, 60); print('gecikme ~%.1f sn' % (time.time() - t0)); ok('ekran kapalı ve uykudayken trompet', v)
+    print(sh('logcat -d -s Borazan | tail -25'))
+    h = horns(); t0 = time.time(); p.text(T, 'Uyuyor musun? Maç başlıyor!'); v = wait_horn(h, 60); print('gecikme ~%.1f sn' % (time.time() - t0)); ok('ekran kapalı ve uykudayken trompet', v); ok('gecikme 10 sn altında', time.time() - t0 < 10)
     print(sh("logcat -d -s Borazan:I | grep TROMPET | tail -1")); ok('en yüksek ses', re.search(r'ses (\d+)/\1\b', sh("logcat -d -s Borazan:I | grep TROMPET | tail -1")))
-    ok('bildirim var', 'Mehmet' in sh('dumpsys notification --noredact')); time.sleep(4); vol = sh('cmd media_session volume --stream 4 --get'); ok('ses eski düzeyine döndü', 'volume is 3' in vol)
+    ok('bildirim var', 'Mehmet' in sh('dumpsys notification --noredact')); time.sleep(9); vol = sh('cmd media_session volume --stream 4 --get'); print(vol, sh("logcat -d -s Borazan:I | grep 'geri verildi' | tail -1")); ok('ses eski düzeyine döndü', 'volume is 3' in vol)
     sh('dumpsys deviceidle unforce; dumpsys battery reset'); d.screen_on(); time.sleep(2); shot('kilit'); d.unlock(); d.open_notification(); time.sleep(2); shot('bildirim'); d.press('back')
 
     # Son uygulamalardan silme

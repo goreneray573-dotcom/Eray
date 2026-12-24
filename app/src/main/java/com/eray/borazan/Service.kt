@@ -56,7 +56,7 @@ class ListenService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val n = NotificationCompat.Builder(this, Notifier.LISTEN)
             .setSmallIcon(R.drawable.ic_stat).setContentTitle("Borazan dinlemede").setContentText("Yeni mesajlar anında ulaşır")
-            .setOngoing(true).setShowWhen(false).setPriority(NotificationCompat.PRIORITY_MIN)
+            .setOngoing(true).setShowWhen(false).setPriority(NotificationCompat.PRIORITY_MIN).setGroup("servis")
             .setContentIntent(Notifier.openIntent(this, null)).build()
         try {
             if (Build.VERSION.SDK_INT >= 34) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING) else startForeground(1, n)
@@ -152,7 +152,7 @@ object Notifier {
         val reply = NotificationCompat.Action.Builder(R.drawable.ic_stat, "Yanıtla", action(c, r.id, 1, mut))
             .addRemoteInput(RemoteInput.Builder("yanit").setLabel("Mesaj yaz").build()).setAllowGeneratedReplies(true).build()
         val n = NotificationCompat.Builder(c, MSG).setSmallIcon(R.drawable.ic_stat).setColor(0xFFE08A1E.toInt()).setStyle(style)
-            .setCategory(NotificationCompat.CATEGORY_MESSAGE).setPriority(NotificationCompat.PRIORITY_HIGH).setAutoCancel(true)
+            .setCategory(NotificationCompat.CATEGORY_MESSAGE).setPriority(NotificationCompat.PRIORITY_HIGH).setAutoCancel(true).setGroup("oda_" + r.id)
             .setContentIntent(openIntent(c, r.id)).setNumber(Engine.db.unreadCount(r.id))
             .addAction(reply).addAction(R.drawable.ic_stat, "Okundu", action(c, r.id, 2, immut)).build()
         try { NotificationManagerCompat.from(c).notify(r.id.hashCode(), n) } catch (e: SecurityException) { }
@@ -223,6 +223,7 @@ object Horn {
         val v = Prefs.sp.getInt("vol", -1); if (v < 0) return
         try { c.getSystemService(AudioManager::class.java).setStreamVolume(AudioManager.STREAM_ALARM, v, 0) } catch (e: SecurityException) { }
         Prefs.sp.edit().remove("vol").apply()
+        Log.i(Engine.TAG, "ses düzeyi geri verildi: $v")
     }
 
     private val earTypes = setOf(AudioDeviceInfo.TYPE_WIRED_HEADPHONES, AudioDeviceInfo.TYPE_WIRED_HEADSET, AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,

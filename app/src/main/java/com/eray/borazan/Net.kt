@@ -51,6 +51,7 @@ object Net {
     private val mqLock = Object()
     @Volatile private var ntReset = false
     @Volatile private var mqReset = false
+    @Volatile private var mqDrop = false // bağlantıyı yalnızca mqtt iş parçacığı kapatır (yarış olmasın)
     private val inflight: MutableSet<Long> = Collections.synchronizedSet(HashSet())
     private val flusher = Executors.newSingleThreadScheduledExecutor()
     private val uploader = Executors.newSingleThreadExecutor()
@@ -80,8 +81,8 @@ object Net {
     private fun publishState() { state.value = if (net != null && (ntUp || mq?.isConnected == true)) 1 else 0 }
 
     fun reconnect() {
-        io { try { ntConn?.disconnect() } catch (e: Exception) { }; dropMq() }
-        signal(ntLock) { ntReset = true }; signal(mqLock) { mqReset = true }
+        io { try { ntConn?.disconnect() } catch (e: Exception) { } }
+        signal(ntLock) { ntReset = true }; signal(mqLock) { mqDrop = true; mqReset = true }
     }
     private fun io(b: () -> Unit) = Thread { try { b() } catch (e: Exception) { } }.start()
 
@@ -115,7 +116,7 @@ object Net {
                 ntConn = c
                 if (c.responseCode == 429) { back = 120; throw IOException("429") }
                 if (c.responseCode != 200) throw IOException("HTTP ${c.responseCode}")
-                ntUp = true; publishState(); back = 2; lastNt = SystemClock.elapsedRealtime()
+                ntUp = true; publishState(); back = 2; Log.i(Engine.TAG, "ntfy bağlandı"); lastNt = SystemClock.elapsedRealtime()
                 if (since == 0L) Prefs.sp.edit().putLong("nt_since", System.currentTimeMillis() / 1000).apply()
                 c.inputStream.bufferedReader().use { r ->
                     while (true) { val line = r.readLine() ?: break; lastNt = SystemClock.elapsedRealtime(); handle(line) }
@@ -167,12 +168,13 @@ object Net {
     private fun mqttLoop() {
         var back = 2L
         while (true) {
+            if (mqDrop) { mqDrop = false; dropMq() }
             if (mq?.isConnected != true && net != null) {
-                try { connectMq(); back = 2 } catch (e: Exception) { Log.d(Engine.TAG, "mqtt bağlanamadı: ${e.message}"); dropMq(); back = minOf(back * 2, 300) }
+                try { connectMq(); back = 2; Log.i(Engine.TAG, "mqtt bağlandı") } catch (e: Exception) { Log.d(Engine.TAG, "mqtt bağlanamadı: ${e.message}"); dropMq(); back = minOf(back * 2, 300) }
                 publishState()
             }
             synchronized(mqLock) {
-                if (!mqReset) mqLock.wait(if (mq?.isConnected == true) 60_000 else back * 1000)
+                if (!mqReset) mqLock.wait(if (mq?.isConnected == true) 30_000 else back * 1000)
                 if (mqReset) { mqReset = false; back = 2 }
             }
         }
@@ -195,7 +197,7 @@ object Net {
             override fun deliveryComplete(token: IMqttDeliveryToken?) {}
         })
         mq = c
-        c.connect(MqttConnectOptions().apply { isCleanSession = false; connectionTimeout = 20; keepAliveInterval = 180; maxInflight = 300 }).waitForCompletion(25_000)
+        c.connect(MqttConnectOptions().apply { isCleanSession = false; connectionTimeout = 12; keepAliveInterval = 180; maxInflight = 300 }).waitForCompletion(15_000)
         subscribe(c)
         kick(); Engine.onLive()
     }

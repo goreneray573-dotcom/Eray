@@ -213,12 +213,12 @@ private val quick = listOf("❤️", "😂", "👍", "😮", "😢", "🔥", "�
             Surface(color = MaterialTheme.colorScheme.background) {
                 Row(Modifier.fillMaxWidth().statusBarsPadding().height(62.dp).padding(end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconButton({ Nav.back() }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Geri") }
+                    val peer by live<User?>(null, r?.peer) { r?.peer?.takeIf { it.isNotEmpty() }?.let { Engine.db.user(it) } }
                     if (r != null) Row(Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).clickable { Nav.go(Screen.Info(roomId)) }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Face(r.emoji, r.id.hashCode(), 42.dp, online = r.kind == "dm" && r.peer in on)
+                        Face(r.emoji, peer?.color ?: r.id.hashCode(), 42.dp, online = r.kind == "dm" && r.peer in on)
                         Column(Modifier.padding(start = 11.dp)) {
                             Text(r.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             val ty = typing[roomId]?.keys.orEmpty()
-                            val peer by live<User?>(null, r.peer) { if (r.peer.isEmpty()) null else Engine.db.user(r.peer) }
                             val here by live(0, roomId, on) { if (on.isEmpty()) 0 else Engine.db.members(roomId).count { it.uid in on } }
                             val sub = when {
                                 ty.size == 1 -> if (r.kind == "dm") "yazıyor…" else "${ty.first()} yazıyor…"
@@ -314,7 +314,7 @@ private val quick = listOf("❤️", "😂", "👍", "😮", "😢", "🔥", "�
         Sheet({ forward = null }) {
             Text("Kime iletilsin?", Modifier.padding(24.dp, 4.dp, 24.dp, 10.dp), style = MaterialTheme.typography.titleLarge)
             rooms.forEach { rr -> Row(Modifier.fillMaxWidth().clickable { Engine.forward(m, rr.room.id); forward = null; toast(c, "İletildi") }.padding(24.dp, 9.dp), verticalAlignment = Alignment.CenterVertically) {
-                Face(rr.room.emoji, rr.room.id.hashCode(), 42.dp); Text(rr.room.title, Modifier.padding(start = 14.dp), style = MaterialTheme.typography.titleMedium) } }
+                Face(rr.room.emoji, rr.color, 42.dp); Text(rr.room.title, Modifier.padding(start = 14.dp), style = MaterialTheme.typography.titleMedium) } }
         }
     }
     info?.let { m ->

@@ -140,7 +140,7 @@ import androidx.compose.ui.unit.sp
     val r = room ?: return
     Page(if (r.kind == "dm") "Kişi" else "Oda") {
         Column(Modifier.fillMaxWidth().padding(20.dp, 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Face(r.emoji, r.id.hashCode(), 96.dp)
+            Face(r.emoji, (if (r.kind == "dm") members.firstOrNull()?.color else null) ?: r.id.hashCode(), 96.dp)
             Text(r.title, Modifier.padding(top = 12.dp), style = MaterialTheme.typography.headlineSmall)
             Text(when (r.kind) { "public" -> "Borazan'ı kuran herkes burada"; "dm" -> members.firstOrNull()?.about ?: ""; else -> "Yalnızca kodu bilenler girebilir" }, color = look.dim)
         }

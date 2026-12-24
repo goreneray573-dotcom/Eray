@@ -39,7 +39,7 @@ data class Msg(
 
 data class User(val uid: String, val name: String, val avatar: String, val color: Int, val about: String, val pk: String, val last: Long, val blocked: Boolean)
 data class Out(val seq: Long, val room: String, val data: String, val ref: String, val mq: Boolean, val nt: Boolean, val ts: Long)
-data class RoomRow(val room: Room, val last: Msg?, val unread: Int)
+data class RoomRow(val room: Room, val last: Msg?, val unread: Int, val color: Int)
 
 object St { const val WAIT = 0; const val SENT = 1; const val UPLOAD = 2; const val FAILED = 3 }
 
@@ -91,7 +91,8 @@ class Db(c: Context) : SQLiteOpenHelper(c, "borazan.db", null, 1) {
     }
     fun roomRows(): List<RoomRow> = rooms().map { r ->
         RoomRow(r, msgs("m.room=? ORDER BY m.ts DESC,m.rowid DESC LIMIT 1", r.id).firstOrNull(),
-            long("SELECT COUNT(*) FROM msgs WHERE room=? AND seen=0", r.id).toInt())
+            long("SELECT COUNT(*) FROM msgs WHERE room=? AND seen=0", r.id).toInt(),
+            (if (r.kind == "dm") user(r.peer)?.color else null) ?: r.id.hashCode())
     }.sortedWith(compareByDescending<RoomRow> { it.room.pinned }.thenByDescending { it.last?.ts ?: it.room.joined })
 
     // Mesajlar
