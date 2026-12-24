@@ -76,7 +76,7 @@ fun shareText(c: Context, t: String) = try { c.startActivity(Intent.createChoose
 
     Scaffold(containerColor = Color.Transparent, contentWindowInsets = WindowInsets.systemBars, floatingActionButton = {
         ExtendedFloatingActionButton(onClick = { add = true }, shape = RoundedCornerShape(20.dp), containerColor = look.accent.b, contentColor = look.accent.on,
-            icon = { Icon(Icons.Rounded.Add, null) }, text = { Text("Yeni oda", style = MaterialTheme.typography.titleMedium) })
+            icon = { Icon(Icons.Rounded.Add, "Yeni oda") }, text = { Text("Yeni oda", style = MaterialTheme.typography.titleMedium) })
     }) { pad ->
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = pad.calculateTopPadding(), bottom = pad.calculateBottomPadding() + 96.dp)) {
             item("bas") {

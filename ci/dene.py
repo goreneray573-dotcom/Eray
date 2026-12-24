@@ -38,7 +38,7 @@ def main():
 
     abc = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; code = '-'.join(''.join(random.choice(abc) for _ in range(4)) for _ in range(4))
     p = Peer('Mehmet', '🦁', 2); z = Peer('Zeynep', '🦋', 5); T = p.join(code); z.join(code)
-    d(text='Yeni oda').click(); d(text='Koda katıl').click(); d(className='android.widget.EditText').click()
+    d(description='Yeni oda').click(); d(text='Koda katıl').click(); d(className='android.widget.EditText').click()
     d.send_keys(f'Borazan\'da “Hafta Sonu” odama katıl! Kod: {code}'); time.sleep(1); shot('koda_katil')
     if not d(text='Odaya gir').exists: d.press('back')
     d(text='Odaya gir').click(); ok('odaya girildi', see(d, 'Hafta Sonu'))
@@ -103,9 +103,16 @@ def main():
         if sh('getprop sys.boot_completed').strip() == '1': break
         time.sleep(2)
     sh('svc power stayon true; input keyevent 82'); ok('yeniden açılınca kendiliğinden trompet', wait_horn('0', 150)); print(sh('logcat -d -s Borazan | tail -15'))
+def dump():
+    import base64, glob
+    for f in sorted(glob.glob('ekran/*.png')):
+        try:
+            im = Image.open(f).convert('RGB'); im = im.resize((432, im.height * 432 // im.width)); b = io.BytesIO(); im.save(b, 'JPEG', quality=72)
+            print('RESIM', os.path.basename(f)[:-4], base64.b64encode(b.getvalue()).decode(), flush=True)
+        except Exception as e: print('resim yok', f, e)
 try: main()
 except Exception: traceback.print_exc(); bad.append('betik durdu'); shot('durdu')
 c = sh('logcat -d -b crash'); 
 if PKG in c: print(c[-6000:]); bad.append('çökme')
 print(sh('logcat -d -s Borazan | tail -40'))
-print('SONUÇ:', 'HEPSİ GEÇTİ' if not bad else bad); sys.exit(1 if bad else 0)
+dump(); print('SONUÇ:', 'HEPSİ GEÇTİ' if not bad else bad); sys.exit(1 if bad else 0)
