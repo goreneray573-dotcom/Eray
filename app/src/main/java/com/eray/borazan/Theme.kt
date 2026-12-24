@@ -3,9 +3,12 @@ package com.eray.borazan
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.Typography
@@ -19,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
@@ -93,4 +97,10 @@ val Body = FontFamily(Font(R.font.figtree_regular), Font(R.font.figtree_medium, 
             Box(Modifier.size(size * .2f).clip(CircleShape).background(Color(0xFF34C77B)))
         }
     }
+}
+
+/** Ana düğme: seçilen vurgu renginde. */
+@Composable fun Button(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, shape: Shape = RoundedCornerShape(18.dp), content: @Composable RowScope.() -> Unit) {
+    val a = LocalLook.current.accent
+    androidx.compose.material3.Button(onClick, modifier, enabled, shape, ButtonDefaults.buttonColors(containerColor = a.b, contentColor = a.on), content = content)
 }

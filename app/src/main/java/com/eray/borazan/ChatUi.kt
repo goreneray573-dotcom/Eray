@@ -58,12 +58,15 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -93,7 +96,7 @@ import kotlin.math.roundToInt
 private val rich = Regex("(https?://[^\\s<>\"]+)|(?<![\\p{L}\\d*])\\*([^*\\n]+)\\*(?![\\p{L}\\d*])|(?<![\\p{L}\\d_/])_([^_\\n]+)_(?![\\p{L}\\d_])|(?<![\\p{L}\\d~])~([^~\\n]+)~(?![\\p{L}\\d~])")
 
 /** *kalın*, _eğik_, ~üstü çizili~ ve bağlantılar */
-fun richText(s: String): AnnotatedString = buildAnnotatedString {
+fun richText(s: String, onLink: (String) -> Unit): AnnotatedString = buildAnnotatedString {
     var i = 0
     rich.findAll(s).forEach { m ->
         append(s.substring(i, m.range.first)); i = m.range.last + 1
@@ -101,7 +104,7 @@ fun richText(s: String): AnnotatedString = buildAnnotatedString {
         when {
             url.isNotEmpty() -> {
                 val u = url.trimEnd('.', ',', ')', '!', '?', ';', ':')
-                withLink(LinkAnnotation.Url(u, TextLinkStyles(SpanStyle(textDecoration = TextDecoration.Underline)))) { append(u) }; append(url.drop(u.length))
+                withLink(LinkAnnotation.Url(u, TextLinkStyles(SpanStyle(textDecoration = TextDecoration.Underline))) { onLink(u) }) { append(u) }; append(url.drop(u.length))
             }
             b.isNotEmpty() -> withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(b) }
             it.isNotEmpty() -> withStyle(SpanStyle(fontStyle = FontStyle.Italic)) { append(it) }
@@ -354,6 +357,7 @@ private fun sendDoc(c: Context, room: String, u: Uri, err: (String) -> Unit) = E
 
 @Composable private fun MessageRow(m: Msg, roomKind: String, marks: Pair<Long, Long>, flash: Boolean, onLong: () -> Unit, onReply: () -> Unit, onFace: () -> Unit, onJump: (String) -> Unit) {
     val look = LocalLook.current; val c = LocalContext.current; val hap = LocalHapticFeedback.current; val scope = rememberCoroutineScope()
+    val links = LocalUriHandler.current; val down = remember { longArrayOf(0L) }; val long by rememberUpdatedState(onLong)
     val dx = remember { Animatable(0f) }; val lim = with(LocalDensity.current) { 64.dp.toPx() }
     val fg = if (m.mine) look.accent.on else MaterialTheme.colorScheme.onSurface
     val dim = if (m.mine) look.accent.on.copy(alpha = .78f) else look.dim
@@ -369,7 +373,7 @@ private fun sendDoc(c: Context, room: String, u: Uri, err: (String) -> Unit) = E
                 val big = m.kind == "text" && !m.deleted && !m.extra.has("r") && bigEmoji(m.text)
                 val shape = RoundedCornerShape(20.dp, 20.dp, if (m.mine) 6.dp else 20.dp, if (m.mine) 20.dp else 6.dp)
                 val bg = when { big -> Modifier; m.mine && !m.deleted -> Modifier.background(look.mine); m.deleted -> Modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh); else -> Modifier.background(look.other) }
-                Column(Modifier.clip(shape).then(bg).combinedClickable(onLongClick = { hap.performHapticFeedback(HapticFeedbackType.LongPress); onLong() }, onDoubleClick = { if (!m.deleted) Engine.react(m, "❤️") }) {
+                Column(Modifier.clip(shape).then(bg).pointerInput(Unit) { awaitPointerEventScope { while (true) if (awaitPointerEvent(PointerEventPass.Initial).type == PointerEventType.Press) down[0] = android.os.SystemClock.uptimeMillis() } }.combinedClickable(onLongClick = { hap.performHapticFeedback(HapticFeedbackType.LongPress); onLong() }, onDoubleClick = { if (!m.deleted) Engine.react(m, "❤️") }) {
                     when (m.kind) { "img" -> if (m.path.isNotEmpty()) Nav.go(Screen.Photo(m.id)) else Engine.load(m)
                         "file" -> if (m.path.isEmpty()) Engine.load(m) else if (!Media.openFile(c, m)) toast(c, "Bu dosyayı açacak uygulama yok")
                         else -> if (m.status == St.FAILED) Engine.retry(m) }
@@ -394,7 +398,7 @@ private fun sendDoc(c: Context, room: String, u: Uri, err: (String) -> Unit) = E
                         m.kind == "nudge" -> Row(Modifier.padding(14.dp, 10.dp, 14.dp, 0.dp), verticalAlignment = Alignment.CenterVertically) { Text("🎺", fontSize = 30.sp); Text("Trompet çaldı!", Modifier.padding(start = 8.dp), style = MaterialTheme.typography.titleMedium, color = fg) }
                         big -> Text(m.text.trim(), Modifier.padding(6.dp, 2.dp), fontSize = 46.sp, lineHeight = 56.sp)
                     }
-                    if (!m.deleted && !big && m.text.isNotBlank() && m.kind != "poll") Text(remember(m.text) { richText(m.text) }, Modifier.padding(13.dp, 8.dp, 13.dp, 0.dp), color = fg, fontSize = size.sp, lineHeight = (size * 1.35f).sp)
+                    if (!m.deleted && !big && m.text.isNotBlank() && m.kind != "poll") Text(remember(m.text) { richText(m.text) { u -> if (android.os.SystemClock.uptimeMillis() - down[0] < 400) try { links.openUri(u) } catch (e: Exception) { } else long() } }, Modifier.padding(13.dp, 8.dp, 13.dp, 0.dp), color = fg, fontSize = size.sp, lineHeight = (size * 1.35f).sp)
                     Row(Modifier.align(Alignment.End).padding(12.dp, 1.dp, 11.dp, 7.dp), verticalAlignment = Alignment.CenterVertically) {
                         val d2 = if (big) look.dim else dim
                         if (m.starred) Icon(Icons.Rounded.Star, "Yıldızlı", Modifier.padding(end = 3.dp).size(12.dp), tint = d2)
