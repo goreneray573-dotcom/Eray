@@ -25,7 +25,7 @@ def has(d, sec=25, **k): return d(**k).wait(timeout=sec)
 def see(d, t, sec=30): return has(d, sec, textContains=t)
 
 def main():
-    print(adb('install', '-r', 'Borazan.apk', t=180)); sh('logcat -G 4M'); d = u2.connect(); d.implicitly_wait(15)
+    print(adb('install', '-r', 'Borazan.apk', t=180)); sh('logcat -G 4M; settings put global hide_error_dialogs 1; am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS'); time.sleep(20); d = u2.connect(); d.implicitly_wait(15)
     d.app_start(PKG); ok('ad ekranı', see(d, 'Adını yaz')); time.sleep(1); shot('ad')
     d(className='android.widget.EditText').click(); d.send_keys('Ayşe Yılmaz'); time.sleep(1); d.press('back') if d(textContains='Devam et').exists is False else None
     if not d(text='Devam et').exists: d.swipe_ext('up')

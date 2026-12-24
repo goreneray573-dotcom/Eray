@@ -170,7 +170,7 @@ val Faces = listOf("🎺", "🦊", "🐼", "🦁", "🐯", "🦄", "🐸", "🐙
         Spacer(Modifier.height(22.dp))
         OutlinedTextField(name, { name = it.replace("\n", "").take(24) }, Modifier.fillMaxWidth(), label = { Text("Adın") }, singleLine = true, shape = RoundedCornerShape(18.dp),
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { done() }),
-            supportingText = { Text("Mesajlarının hemen üstünde küçük harflerle görünür.") })
+            supportingText = { Text("Mesajlarının hemen üstünde küçük yazıyla görünür.") })
         Spacer(Modifier.height(14.dp))
         FacePicker(avatar, color, { avatar = it }, { color = it })
         Spacer(Modifier.height(24.dp))
