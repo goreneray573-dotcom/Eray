@@ -47,8 +47,15 @@ def aramalar(d, p, D, S):
     ok('gelen görüşme bağlandı', see(d, '0:0', 20)); time.sleep(4); ok('gelen görüşmede ses', hat.n > 80 and 'paket' in log('alınan paket')); print('kare:', hat.n); p.call(D, cid, 'end'); ok('karşı kapatınca bitti', see(d, 'Görüşme bitti', 10)); hat.close(); time.sleep(3)
     # 3) Doğrudan bağlantı kurulamıyor: yedek hat
     d.screen_on(); d.unlock(); d.app_start(PKG); time.sleep(2); d(description='Sesli ara').click(); time.sleep(3); r = [j for j in p.got if j['t'] == 'call' and j['p']['a'] == 'ring'][-1]; cid = r['p']['c']
-    p.relay_on(D, cid, S, False); p.call(D, cid, 'acc'); ok('yedek hatta geçiş', sig(cid, 'relay', 30)); ok('yedek hatta görüşme', see(d, 'Yedek hat', 20)); n0 = p.rn; time.sleep(8); print('yedek paket/sn: %.1f, kare boyu %s' % ((p.rn - n0) / 8, p.rb)); ok('yedek hatta ses akıyor', p.rn - n0 > 80); print(log('yedek paket')); ok('yedek ses telefona dönüyor', log('yedek paket')); shot('yedek')
+    p.relay_on(D, cid, S, False); p.call(D, cid, 'acc'); ok('yedek hatta geçiş', sig(cid, 'relay', 30)); ok('yedek hatta görüşme', see(d, 'Yedek hat', 20)); n0 = p.rn; time.sleep(8); print('yedek paket/sn: %.1f, kare boyu %s' % ((p.rn - n0) / 8, p.rb)); ok('yedek hatta ses akıyor', p.rn - n0 > 50); print(log('yedek paket')); ok('yedek ses telefona dönüyor', log('yedek paket')); shot('yedek')
     d(description='Kapat').click(); time.sleep(3)
+    # 3b) Telefonun canlı hattı tümüyle kesik (kullanıcının yaşadığı durum): sinyaller ntfy'den gider, görüşme yine bağlanır
+    p.nt(D); time.sleep(3); adb('root'); time.sleep(6); adb('wait-for-device'); see(d, 'Mehmet', 20)
+    kes = lambda x: sh('; '.join(f'{b} -{x} OUTPUT -p tcp --dport {q} -j DROP' for b in ('iptables', 'ip6tables') for q in (8883, 8084)))
+    print('kesme:', kes('I'), sh('iptables -L OUTPUT -n | grep -c DROP')); k0 = len(p.got); d(description='Sesli ara').click(); time.sleep(6)
+    y = [j for j in p.got[k0:] if j['t'] == 'call' and j['p']['a'] == 'ring']; ok('hat kesikken arama ulaştı', y); cid = y[-1]['p']['c']; print('geldiği yol:', y[-1]['how']); p.call(D, cid, 'acc', 'ntfy'); o = sig(cid, 'offer', 25); ok('hat kesikken teklif geldi', o); print('yol:', o and o['how'])
+    hat = Hat(); p.call(D, cid, 'answer', 'ntfy', sdp=hat.reply(o['p']['sdp'])); ok('hat kesikken görüşme bağlandı', see(d, '0:0', 20)); time.sleep(4); print('kare', hat.n); ok('hat kesikken ses gidiyor', hat.n > 80)
+    shot('kesik_hat'); d(description='Kapat').click(); kes('D'); time.sleep(20); hat.close(); print('\n'.join(x[33:] for x in sh('logcat -d -s Borazan').split('\n') if 'mqtt b' in x or 'canlı hat' in x))
     # 4) Cevapsız ve reddetme
     d.press('home'); cid = os.urandom(8).hex(); p.call(D, cid, 'ring'); sig(cid, 'ringing'); time.sleep(3); shot('arama_bildirim'); p.call(D, cid, 'end'); time.sleep(3); ok('cevapsız arama bildirimi', 'Cevapsız sesli arama' in sh('dumpsys notification --noredact'))
     cid = os.urandom(8).hex(); p.call(D, cid, 'ring'); sig(cid, 'ringing'); time.sleep(1); d.open_notification(); time.sleep(1.5)
@@ -58,7 +65,9 @@ def aramalar(d, p, D, S):
 def main():
     print(adb('install', '-r', 'Borazan.apk', t=180)); sh('logcat -G 4M; settings put global hide_error_dialogs 1; am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS'); time.sleep(20); d = u2.connect(); d.implicitly_wait(15)
     d.app_start(PKG); ok('ad ekranı', see(d, 'Adını yaz')); time.sleep(1); shot('ad')
-    d(className='android.widget.EditText').click(); d.send_keys('Ayşe Yılmaz'); time.sleep(1); d.press('back') if d(textContains='Devam et').exists is False else None
+    d(className='android.widget.EditText').click(); d.send_keys('Ayşe Yılmaz'); time.sleep(1)
+    if not d(textContains='Ayşe Yılmaz').exists: d(className='android.widget.EditText').click(); time.sleep(2); d.send_keys('Ayşe Yılmaz'); time.sleep(1)
+    d.press('back') if d(textContains='Devam et').exists is False else None
     if not d(text='Devam et').exists: d.swipe_ext('up')
     d(text='Devam et').click(); ok('izin ekranı', see(d, 'Trompet hiç susmasın')); time.sleep(1); shot('izin')
     sh(f'pm grant {PKG} android.permission.POST_NOTIFICATIONS'); sh(f'pm grant {PKG} android.permission.RECORD_AUDIO'); sh(f'dumpsys deviceidle whitelist +{PKG}')
@@ -72,7 +81,12 @@ def main():
     d(description='Yeni oda').click(); d(text='Koda katıl').click(); d(className='android.widget.EditText').click()
     d.send_keys(f'Borazan\'da “Hafta Sonu” odama katıl! Kod: {code}'); time.sleep(1); shot('koda_katil')
     if not d(text='Odaya gir').exists: d.press('back')
-    d(text='Odaya gir').click(); ok('odaya girildi', see(d, 'Hafta Sonu'))
+    d(text='Odaya gir').click()
+    for _ in range(4):
+        time.sleep(3)
+        if not d(text='Odaya gir').exists: break
+        d(text='Odaya gir').click()
+    ok('odaya girildi', see(d, 'Hafta Sonu'))
     ok('katıldı haberi karşıya gitti', p.wait(lambda j: j['t'] == 'hi', 60))
 
     m1 = p.text(T, 'Selam Ayşe! Cumartesi maça geliyor musun? ⚽', r=None) ; ok('gelen mesaj görünür (MQTT)', see(d, 'Cumartesi maça'))

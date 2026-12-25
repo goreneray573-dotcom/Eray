@@ -154,8 +154,8 @@ class Db(c: Context) : SQLiteOpenHelper(c, "borazan.db", null, 1) {
         MarkRow(it.getString(0), it.getString(1), it.getInt(2), it.getLong(3), it.getLong(4)) }
 
     // Giden kutusu
-    fun enqueue(room: String, data: String, ref: String) =
-        exec("INSERT INTO outbox(room,data,ref,ts) VALUES(?,?,?,?)", room, data, ref, System.currentTimeMillis())
+    fun enqueue(room: String, data: String, ref: String, now: Boolean = false) =
+        exec("INSERT INTO outbox(room,data,ref,ts) VALUES(?,?,?,?)", room, data, ref, System.currentTimeMillis() - (if (now) 1000 else 0))
     fun outbox() = q("SELECT seq,room,data,ref,mq,nt,ts FROM outbox ORDER BY seq LIMIT 300") {
         Out(it.getLong(0), it.getString(1), it.getString(2), it.getString(3), it.getInt(4) == 1, it.getInt(5) == 1, it.getLong(6)) }
     fun sent(seqs: List<Long>, col: String) {

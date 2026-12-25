@@ -30,7 +30,11 @@ import java.util.concurrent.TimeUnit
  */
 object Net {
     private const val NTFY = "https://ntfy.sh"
-    private const val BROKER = "ssl://broker.hivemq.com:8883"
+    /** Sırayla denenir; ilki çalışmazsa (ör. 8883 kapalı ağ) sonrakine geçilir. */
+    private val BROKERS = listOf("ssl://broker.emqx.io:8883", "wss://broker.emqx.io:8084/mqtt", "ssl://broker.hivemq.com:8883")
+    @Volatile private var brokerIx = 0
+    val broker get() = BROKERS[brokerIx].substringAfter("//").substringBefore("/")
+    val mqUp get() = mq?.isConnected == true
     private const val PREFIX = "borazan/v1/"
 
     class Gone : IOException("dosyanın süresi dolmuş")
@@ -170,7 +174,11 @@ object Net {
         while (true) {
             if (mqDrop) { mqDrop = false; dropMq() }
             if (mq?.isConnected != true && net != null) {
-                try { connectMq(); back = 2; Log.i(Engine.TAG, "mqtt bağlandı") } catch (e: Exception) { Log.d(Engine.TAG, "mqtt bağlanamadı: ${e.message}"); dropMq(); back = minOf(back * 2, 300) }
+                try { connectMq(); back = 2; Log.i(Engine.TAG, "mqtt bağlandı $broker") } catch (e: Exception) {
+                    Log.d(Engine.TAG, "mqtt bağlanamadı $broker: ${e.message}"); dropMq()
+                    brokerIx = (brokerIx + 1) % BROKERS.size
+                    back = if (brokerIx != 0) 1 else minOf(maxOf(back, 2) * 2, 300)
+                }
                 publishState()
             }
             synchronized(mqLock) {
@@ -187,7 +195,7 @@ object Net {
 
     private fun connectMq() {
         dropMq()
-        val c = MqttAsyncClient(BROKER, "brz" + Engine.uid, MemoryPersistence())
+        val c = MqttAsyncClient(BROKERS[brokerIx], "brz" + Engine.uid, MemoryPersistence())
         c.setCallback(object : MqttCallback {
             override fun connectionLost(cause: Throwable?) { publishState(); signal(mqLock) { mqReset = true } }
             override fun messageArrived(topic: String, m: MqttMessage) {
@@ -198,7 +206,7 @@ object Net {
             override fun deliveryComplete(token: IMqttDeliveryToken?) {}
         })
         mq = c
-        c.connect(MqttConnectOptions().apply { isCleanSession = false; connectionTimeout = 12; keepAliveInterval = 180; maxInflight = 300 }).waitForCompletion(15_000)
+        c.connect(MqttConnectOptions().apply { isCleanSession = false; connectionTimeout = 8; keepAliveInterval = 60; maxInflight = 300 }).waitForCompletion(10_000)
         subscribe(c)
         kick(); Engine.onLive()
     }
@@ -213,6 +221,21 @@ object Net {
     fun audioOn(r: Room) { val t = PREFIX + r.topic + "/a"; callTopic = t; io { mq?.takeIf { it.isConnected }?.subscribe(t, 0) } }
     fun audioOff(r: Room) { callTopic = null; io { mq?.takeIf { it.isConnected }?.unsubscribe(PREFIX + r.topic + "/a") } }
     fun audio(r: Room, d: ByteArray) { val c = mq ?: return; try { if (c.isConnected) c.publish(PREFIX + r.topic + "/a", d, 0, false) } catch (e: Exception) { } }
+
+    /** Arama başlarken hattı gerçekten yoklar: ölü ama "bağlı" görünen soketi hemen yeniler. */
+    fun probe(done: (String) -> Unit) = io {
+        val c = mq; val t = SystemClock.elapsedRealtime()
+        val ok = try { if (c?.isConnected != true) false else { c.publish("borazan/v1/yokla/" + Engine.uid, ByteArray(1), 1, false).waitForCompletion(3000); true } } catch (e: Exception) { false }
+        if (!ok && mq === c) signal(mqLock) { mqDrop = true; mqReset = true }
+        done(if (ok) "canlı hat iyi: $broker, ${SystemClock.elapsedRealtime() - t} ms" else "canlı hat ölüydü, yenileniyor")
+    }
+
+    /** Arama sinyali: aynı anda iki sunucudan gider, biri yetişmezse öteki yetişir. */
+    fun urgent(r: Room, data: String) {
+        live(r, data, true)
+        if (data.length <= 4000) io { for (k in 0..2) { val code = try { postNtfy(r.topic, data) } catch (e: Exception) { 0 }; if (code in 200..299) break; Calls.trace("ntfy sinyali gitmedi: $code"); Thread.sleep(1500) } }
+        else Calls.trace("sinyal ntfy için büyük: ${data.length}")
+    }
 
     fun live(r: Room, data: String, sure: Boolean) {
         val c = mq ?: return

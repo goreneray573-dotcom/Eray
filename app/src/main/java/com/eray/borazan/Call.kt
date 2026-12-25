@@ -11,8 +11,6 @@ import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioRecord
 import android.media.AudioTrack
-import android.media.MediaCodec
-import android.media.MediaFormat
 import android.media.MediaRecorder
 import android.media.ToneGenerator
 import android.media.audiofx.AcousticEchoCanceler
@@ -72,13 +70,29 @@ object Calls {
     private var near: PowerManager.WakeLock? = null
     private var inAudio = false
 
+    /** Son aramanın teknik kaydı (Ayarlar'dan görülür, kopyalanır). */
+    private val lines = Collections.synchronizedList(ArrayList<String>())
+    private var t0 = 0L
+    fun trace(s: String) {
+        Log.i(Engine.TAG, "ARAMA $s")
+        if (lines.size < 200) lines.add("%5.1f  %s".format(java.util.Locale.ROOT, (Engine.now() - t0) / 1000f, s))
+    }
+    fun record(): String = synchronized(lines) { lines.joinToString("\n") }
+    private fun fresh(c: CallUi) {
+        lines.clear(); t0 = Engine.now()
+        trace("${if (c.out) "giden" else "gelen"} · Borazan ${BuildConfig.VERSION_NAME} · Android ${Build.VERSION.RELEASE} · ${Build.MANUFACTURER} ${Build.MODEL} · ${hhmm(t0)}")
+        Net.probe { trace(it) }
+    }
+
     val busy: Boolean get() = state.value.let { it != null && it.ph != Ph.ENDED }
 
     private fun upd(f: (CallUi) -> CallUi) { state.value = state.value?.let(f); CallService.refresh() }
     private fun later(ms: Long, b: () -> Unit) { val g = gen; h.postDelayed({ if (g == gen) b() }, ms) }
-    private fun guard(b: () -> Unit) { val g = gen; h.post { if (g == gen) try { b() } catch (e: Exception) { Log.w(Engine.TAG, "arama", e) } } }
-    private fun say(c: CallUi, a: String, sure: Boolean = false, more: JSONObject = JSONObject()) =
+    private fun guard(b: () -> Unit) { val g = gen; h.post { if (g == gen) try { b() } catch (e: Exception) { { Log.w(Engine.TAG, "arama", e); trace("hata: $e") } } } }
+    private fun say(c: CallUi, a: String, sure: Boolean = false, more: JSONObject = JSONObject()) {
+        trace("→ $a")
         Engine.callSignal(c.room, more.put("c", c.id).put("a", a), sure)
+    }
 
     // ------------------------------------------------------------ kullanıcı
 
@@ -90,6 +104,7 @@ object Calls {
         val id = Crypto.newId(); seen.add(id)
         state.value = CallUi(id, r, r.title, r.emoji, Engine.db.user(r.peer)?.color ?: 0, true, Ph.DIALING)
         Horn.stop(); Player.stop()
+        fresh(state.value!!)
         Engine.callRow(r, id, Engine.uid, "Sesli arama", true)
         say(state.value!!, "ring", true)
         enterAudio(); CallService.start(app); CallActivity.open(app)
@@ -104,7 +119,7 @@ object Calls {
         upd { it.copy(ph = Ph.CONNECTING) }
         enterAudio(); CallService.start(app)
         say(c, "acc", true)
-        later(13_000) { toRelay(true) }
+        later(15_000) { toRelay(true) }
     }
 
     fun hangup() = h.post {
@@ -122,15 +137,15 @@ object Calls {
 
     // ------------------------------------------------------------ karşı taraftan gelen
 
-    fun signal(room: Room, ts: Long, p: JSONObject) {
+    fun signal(room: Room, env: String, ts: Long, p: JSONObject) {
         val id = p.str("c"); val a = p.str("a")
-        if (id.isEmpty()) return
+        if (id.isEmpty() || !seen.add("e$env")) return // iki yoldan gelen aynı sinyal
         h.post {
             try {
                 if (a == "ring") ring(room, id, ts) else {
                     if (a == "end") seen.add(id)
                     val c = state.value
-                    if (c != null && c.id == id && c.room.id == room.id && c.ph != Ph.ENDED) on(c, a, p)
+                    if (c != null && c.id == id && c.room.id == room.id && c.ph != Ph.ENDED) { trace("← $a"); on(c, a, p) }
                 }
             } catch (e: Exception) { Log.w(Engine.TAG, "arama sinyali", e) }
         }
@@ -148,7 +163,7 @@ object Calls {
             gen++; tone(false); Engine.callText(cur.id, "Sesli arama")
             Engine.callRow(room, id, room.peer, "Sesli arama", true)
             state.value = cur.copy(id = id, out = false, ph = Ph.CONNECTING)
-            say(state.value!!, "acc", true); later(13_000) { toRelay(true) }
+            say(state.value!!, "acc", true); later(15_000) { toRelay(true) }
             return
         }
         val ghost = CallUi(id, room, from.name, from.avatar, from.color, false, Ph.INCOMING)
@@ -163,7 +178,7 @@ object Calls {
         gen++
         Net.hold(60_000)
         Engine.callRow(room, id, room.peer, "Gelen sesli arama", true)
-        state.value = ghost
+        state.value = ghost; fresh(ghost)
         say(ghost, "ringing")
         Notifier.incoming(ghost)
         Horn.ring(room)
@@ -178,7 +193,7 @@ object Calls {
             "acc" -> if (c.out && c.ph in setOf(Ph.DIALING, Ph.RINGING)) {
                 gen++; tone(false); upd { it.copy(ph = Ph.CONNECTING) }
                 peer(); offer()
-                later(11_000) { toRelay(true) }
+                later(12_000) { toRelay(true) }
             }
             "dec" -> if (c.out) finish("Reddedildi", "Reddedildi", false)
             "busy" -> if (c.out) finish("Meşgul", "Meşgul", false)
@@ -189,11 +204,11 @@ object Calls {
                 peer(); remoteSet = true
                 pc?.setRemoteDescription(Sdp({ guard {
                     pc?.createAnswer(Sdp({}, { d -> guard { local(d, "answer") } }), MediaConstraints())
-                } }), SessionDescription(SessionDescription.Type.OFFER, p.str("sdp")))
+                } }), SessionDescription(SessionDescription.Type.OFFER, unpack(p)))
             }
             "answer" -> if (c.out && !remoteSet && relay == null && pc != null) {
                 remoteSet = true
-                pc?.setRemoteDescription(Sdp({}), SessionDescription(SessionDescription.Type.ANSWER, p.str("sdp")))
+                pc?.setRemoteDescription(Sdp({}), SessionDescription(SessionDescription.Type.ANSWER, unpack(p)))
             }
             "relay" -> toRelay(false)
         }
@@ -235,6 +250,14 @@ object Calls {
         pc?.addTrack(track, listOf("borazan"))
     }
 
+    /** Sıkıştırılmış SDP, 4 KB sınırlı ntfy yoluna da sığar. */
+    private fun pack(s: String): String {
+        val o = java.io.ByteArrayOutputStream(); java.util.zip.DeflaterOutputStream(o, java.util.zip.Deflater(9)).use { it.write(s.toByteArray()) }
+        return Crypto.b64(o.toByteArray())
+    }
+    private fun unpack(p: JSONObject): String = if (p.has("sdp")) p.str("sdp") else
+        String(java.util.zip.InflaterInputStream(Crypto.unb64(p.str("z")).inputStream()).use { i -> val b = ByteArray(65536); var n = 0; while (n < b.size) { val k = i.read(b, n, b.size - n); if (k < 0) break; n += k }; b.copyOf(n) })
+
     private var shipKind = ""
     private fun offer() { pc?.createOffer(Sdp({}, { d -> guard { local(d, "offer") } }), MediaConstraints()) }
 
@@ -248,12 +271,12 @@ object Calls {
         val c = state.value ?: return; val d = pc?.localDescription ?: return
         if (sentSdp != null || shipKind.isEmpty()) return
         val kind = shipKind
-        sentSdp = jo("sdp" to d.description); say(c, kind, more = JSONObject(sentSdp.toString()))
+        sentSdp = jo("z" to pack(d.description)); trace("adres: " + listOf("host", "srflx").joinToString { k -> k + "=" + Regex("typ $k").findAll(d.description).count() }); say(c, kind, more = JSONObject(sentSdp.toString()))
         if (kind == "offer") later(3500) { if (!remoteSet && relay == null) say(c, kind, more = JSONObject(sentSdp.toString())) }
     }
 
     private fun ice(s: PeerConnection.IceConnectionState) = guard {
-        Log.i(Engine.TAG, "ARAMA hattı: $s")
+        trace("doğrudan hat: $s")
         when (s) {
             PeerConnection.IceConnectionState.CONNECTED, PeerConnection.IceConnectionState.COMPLETED -> { weak = false; active() }
             PeerConnection.IceConnectionState.DISCONNECTED -> { weak = true; later(4000) { if (weak) toRelay(true) } }
@@ -268,10 +291,10 @@ object Calls {
         gen++ // bağlanma sayaçları bitti
         upd { it.copy(ph = Ph.ACTIVE, since = Engine.now()) }
         Engine.callText(state.value!!.id, "Sesli arama")
-        Log.i(Engine.TAG, "ARAMA bağlandı, yedek=${relay != null}")
+        trace("bağlandı, yedek=${relay != null}")
         if (relay == null) stats()
     }
-    private fun stats() { later(3000) { pc?.getStats { r -> val n = r.statsMap.values.filter { it.type == "inbound-rtp" }.sumOf { (it.members["packetsReceived"] as? Number)?.toLong() ?: 0L }; Log.i(Engine.TAG, "ARAMA alınan paket: $n") } } }
+    private fun stats() { later(3000) { pc?.getStats { r -> val n = r.statsMap.values.filter { it.type == "inbound-rtp" }.sumOf { (it.members["packetsReceived"] as? Number)?.toLong() ?: 0L }; trace("alınan paket: $n") } } }
 
     private fun closePc() {
         try { pc?.dispose() } catch (e: Exception) { }; pc = null
@@ -286,7 +309,7 @@ object Calls {
     private fun toRelay(tell: Boolean) {
         val c = state.value ?: return
         if (relay != null || c.ph !in setOf(Ph.CONNECTING, Ph.ACTIVE)) return
-        Log.i(Engine.TAG, "ARAMA yedek hatta geçiyor")
+        trace("yedek hatta geçiyor, canlı hat=${Net.mqUp} ${Net.broker}")
         if (tell) say(c, "relay")
         closePc()
         upd { it.copy(relay = true) }
@@ -297,7 +320,10 @@ object Calls {
         val run = object : Runnable {
             override fun run() {
                 if (relay !== r) return
-                if (System.currentTimeMillis() - r.lastIn > 18_000) finish("Bağlantı koptu", null, true) else h.postDelayed(this, 2000)
+                if (System.currentTimeMillis() - r.lastIn > 25_000) finish(when {
+                    state.value?.ph == Ph.ACTIVE -> "Bağlantı koptu"
+                    !Net.mqUp -> "Bağlanamadı: internetin ses sunucusuna izin vermiyor"
+                    else -> "Bağlanamadı: karşı telefondan ses gelmedi" }, null, true) else h.postDelayed(this, 2000)
             }
         }
         h.postDelayed({ run.run() }, 2500)
@@ -321,7 +347,7 @@ object Calls {
         if (missed) { Engine.callUnseen(c.id); if (!c.room.muted) Notifier.show(c.room) }
         state.value = c.copy(ph = Ph.ENDED, note = if (c.since > 0) note + " · " + clock(sec) else note)
         CallService.stop()
-        Log.i(Engine.TAG, "ARAMA bitti: $text")
+        trace("bitti: $text ($note)")
         val g = gen
         h.postDelayed({ if (g == gen) state.value = null }, 1900)
     }
@@ -378,10 +404,42 @@ object Calls {
     }
 }
 
-/** AMR-WB ses paketleri: 60 ms'lik parçalar, AES-GCM ile şifreli. */
+/** IMA ADPCM, 16 kHz: telefonun kodlayıcısına bağlı değildir, her cihazda aynı çalışır. */
+object Adpcm {
+    private val step = intArrayOf(7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 19, 21, 23, 25, 28, 31, 34, 37, 41, 45, 50, 55, 60, 66, 73, 80, 88, 97, 107, 118, 130, 143, 157, 173, 190, 209, 230, 253, 279, 307, 337, 371, 408, 449, 494, 544, 598, 658, 724, 796, 876, 963, 1060, 1166, 1282, 1411, 1552, 1707, 1878, 2066, 2272, 2499, 2749, 3024, 3327, 3660, 4026, 4428, 4871, 5358, 5894, 6484, 7132, 7845, 8630, 9493, 10442, 11487, 12635, 13899, 15289, 16818, 18500, 20350, 22385, 24623, 27086, 29794, 32767)
+    private val next = intArrayOf(-1, -1, -1, -1, 2, 4, 6, 8)
+    private fun diff(s: Int, c: Int): Int { var d = s shr 3; if (c and 4 != 0) d += s; if (c and 2 != 0) d += s shr 1; if (c and 1 != 0) d += s shr 2; return if (c and 8 != 0) -d else d }
+
+    /** Her paket kendi başına çözülür: [tahmin 2][adım 1][örnek/2 bayt] */
+    class Enc {
+        private var p = 0; private var ix = 0
+        fun pack(x: ShortArray, out: ByteBuffer) {
+            out.putShort(p.toShort()); out.put(ix.toByte())
+            var hold = 0
+            for (i in x.indices) {
+                val s = step[ix]; var e = x[i] - p; var c = 0
+                if (e < 0) { c = 8; e = -e }
+                if (e >= s) { c = c or 4; e -= s }
+                if (e >= s shr 1) { c = c or 2; e -= s shr 1 }
+                if (e >= s shr 2) c = c or 1
+                p = (p + diff(s, c)).coerceIn(-32768, 32767); ix = (ix + next[c and 7]).coerceIn(0, 88)
+                if (i and 1 == 0) hold = c else out.put((hold or (c shl 4)).toByte())
+            }
+        }
+    }
+    fun open(b: ByteBuffer): ShortArray {
+        var p = b.short.toInt(); var ix = b.get().toInt().coerceIn(0, 88)
+        val o = ShortArray(b.remaining() * 2); var i = 0
+        while (b.hasRemaining()) { val v = b.get().toInt() and 0xFF
+            for (c in intArrayOf(v and 15, v shr 4)) { p = (p + diff(step[ix], c)).coerceIn(-32768, 32767); ix = (ix + next[c and 7]).coerceIn(0, 88); o[i++] = p.toShort() } }
+        return o
+    }
+}
+
+/** Yedek hat: 120 ms'lik şifreli paketler (saniyede 8; sunucunun hız sınırının altında). */
 class Relay(val room: Room, id: String, private val caller: Boolean, private val onFirst: () -> Unit) {
-    private val key = Crypto.sha("borazan|call|$id|${room.secret}")
-    private val frames = LinkedBlockingDeque<ByteArray>()
+    private val key = Crypto.sha("borazan|call2|$id|${room.secret}")
+    private val packs = LinkedBlockingDeque<ShortArray>()
     @Volatile private var run = true
     @Volatile var muted = false
     @Volatile var lastIn = System.currentTimeMillis()
@@ -390,82 +448,57 @@ class Relay(val room: Room, id: String, private val caller: Boolean, private val
 
     fun start() { Net.audioOn(room); Thread({ safe("mikrofon") { mic() } }, "ses-gonder").start(); Thread({ safe("hoparlör") { play() } }, "ses-cal").start() }
     fun stop() { run = false; Net.audioOff(room) }
-    private fun safe(n: String, b: () -> Unit) = try { b() } catch (e: Exception) { Log.w(Engine.TAG, "yedek hat $n", e); Unit }
+    private fun safe(n: String, b: () -> Unit) { try { b() } catch (e: Exception) { Calls.trace("yedek hat $n: $e") } }
 
     fun input(d: ByteArray) {
         val p = try { Crypto.openBytes(key, d) } catch (e: Exception) { return }
+        if (p.size < 9) return
         val b = ByteBuffer.wrap(p)
         if (b.get().toInt() == (if (caller) 1 else 0)) return // kendi yankımız
         val seq = b.int; if (seq <= lastSeq) return
         lastSeq = seq; lastIn = System.currentTimeMillis()
-        while (b.hasRemaining()) { val n = b.get().toInt() and 0xFF; if (n == 0 || n > b.remaining()) break; frames.add(ByteArray(n).also { b.get(it) }) }
-        while (frames.size > 45) repeat(30) { frames.poll() } // gecikme birikmesin
+        packs.add(Adpcm.open(b))
+        if (packs.size > 10) while (packs.size > 3) packs.poll() // gecikme birikmesin
         if (++got == 1) onFirst()
-        if (got % 50 == 0) Log.i(Engine.TAG, "ARAMA yedek paket: $got")
+        if (got % 25 == 0) Calls.trace("yedek paket: $got")
     }
 
-    private fun format() = MediaFormat.createAudioFormat("audio/amr-wb", 16000, 1)
-
-    @android.annotation.SuppressLint("MissingPermission") private fun mic() {
+    @android.annotation.SuppressLint("MissingPermission") private fun open(src: Int): AudioRecord? = try {
         val min = AudioRecord.getMinBufferSize(16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
-        val rec = AudioRecord(MediaRecorder.AudioSource.VOICE_COMMUNICATION, 16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(min, 6400))
-        val aec = if (AcousticEchoCanceler.isAvailable()) AcousticEchoCanceler.create(rec.audioSessionId)?.apply { enabled = true } else null
-        val enc = MediaCodec.createEncoderByType("audio/amr-wb")
+        AudioRecord(src, 16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(min, 7680)).let { if (it.state == AudioRecord.STATE_INITIALIZED) { it.startRecording(); it } else { it.release(); null } }
+    } catch (e: Exception) { null }
+
+    private fun mic() {
+        val rec = open(MediaRecorder.AudioSource.VOICE_COMMUNICATION) ?: open(MediaRecorder.AudioSource.MIC)
+        if (rec == null) Calls.trace("mikrofon açılamadı")
+        val aec = try { if (rec != null && AcousticEchoCanceler.isAvailable()) AcousticEchoCanceler.create(rec.audioSessionId)?.apply { enabled = true } else null } catch (e: Exception) { null }
         try {
-            enc.configure(format().apply { setInteger(MediaFormat.KEY_BIT_RATE, 15850) }, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE); enc.start(); rec.startRecording()
-            val pcm = ByteArray(640); val info = MediaCodec.BufferInfo(); var pts = 0L; var seq = 0; val pack = ArrayList<ByteArray>()
+            val pcm = ShortArray(1920); val enc = Adpcm.Enc(); var seq = 0
             while (run) {
                 var n = 0
-                while (n < 640 && run) { val k = rec.read(pcm, n, 640 - n); if (k <= 0) { Thread.sleep(10); break }; n += k }
-                if (n < 640) continue
+                while (n < pcm.size && run) { val k = rec?.read(pcm, n, pcm.size - n) ?: -1; if (k <= 0) break; n += k }
+                if (n < pcm.size) { pcm.fill(0, n); Thread.sleep(120) } // mikrofon takılsa da hat canlı kalsın
                 if (muted) pcm.fill(0)
-                val i = enc.dequeueInputBuffer(20_000)
-                if (i >= 0) { enc.getInputBuffer(i)!!.apply { clear(); put(pcm) }; enc.queueInputBuffer(i, 0, 640, pts, 0); pts += 20_000 }
-                while (true) {
-                    val o = enc.dequeueOutputBuffer(info, 0); if (o == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) continue; if (o < 0) break
-                    if (info.size > 0 && info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG == 0) split(ByteArray(info.size).also { enc.getOutputBuffer(o)!!.apply { position(info.offset); get(it) } }, pack)
-                    enc.releaseOutputBuffer(o, false)
-                }
-                if (pack.size >= 3) {
-                    val b = ByteBuffer.allocate(5 + pack.sumOf { it.size + 1 }); b.put(if (caller) 1 else 0); b.putInt(seq++)
-                    pack.forEach { b.put(it.size.toByte()); b.put(it) }; pack.clear()
-                    Net.audio(room, Crypto.sealBytes(key, b.array()))
-                }
+                val b = ByteBuffer.allocate(5 + 3 + pcm.size / 2); b.put(if (caller) 1 else 0); b.putInt(seq++); enc.pack(pcm, b)
+                Net.audio(room, Crypto.sealBytes(key, b.array()))
             }
-        } finally { try { rec.release() } catch (e: Exception) { }; aec?.release(); enc.release() }
-    }
-
-    /** Kodlayıcı bir seferde birden çok kare verebilir; başlık baytından boyu bulunur. */
-    private val sizes = intArrayOf(18, 24, 33, 37, 41, 47, 51, 59, 61, 6)
-    private fun split(d: ByteArray, out: ArrayList<ByteArray>) {
-        var p = 0
-        while (p < d.size) { val s = sizes.getOrElse((d[p].toInt() shr 3) and 15) { 1 }; val e = minOf(p + s, d.size); out.add(d.copyOfRange(p, e)); p = e }
+        } finally { try { rec?.release() } catch (e: Exception) { }; try { aec?.release() } catch (e: Exception) { } }
     }
 
     private fun play() {
         val min = AudioTrack.getMinBufferSize(16000, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT)
         val out = AudioTrack.Builder().setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
             .setAudioFormat(AudioFormat.Builder().setSampleRate(16000).setEncoding(AudioFormat.ENCODING_PCM_16BIT).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
-            .setBufferSizeInBytes(maxOf(min, 2560)).setTransferMode(AudioTrack.MODE_STREAM).build()
-        val dec = MediaCodec.createDecoderByType("audio/amr-wb")
+            .setBufferSizeInBytes(maxOf(min, 3840)).setTransferMode(AudioTrack.MODE_STREAM).build()
         try {
-            dec.configure(format(), null, null, 0); dec.start(); out.play()
-            val info = MediaCodec.BufferInfo(); var pts = 0L; var fill = true
+            out.play(); var fill = true
             while (run) {
-                if (fill && frames.size < 7) { Thread.sleep(10); continue } // titreşim payı ~140 ms
+                if (fill && packs.size < 2) { Thread.sleep(10); continue } // titreşim payı
                 fill = false
-                val f = frames.poll(120, TimeUnit.MILLISECONDS)
-                if (f == null) { fill = true; continue }
-                val i = dec.dequeueInputBuffer(20_000)
-                if (i >= 0) { dec.getInputBuffer(i)!!.apply { clear(); put(f) }; dec.queueInputBuffer(i, 0, f.size, pts, 0); pts += 20_000 }
-                while (true) {
-                    val o = dec.dequeueOutputBuffer(info, 5000); if (o == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) continue; if (o < 0) break
-                    val pcm = ByteArray(info.size); dec.getOutputBuffer(o)!!.apply { position(info.offset); get(pcm) }; dec.releaseOutputBuffer(o, false)
-                    out.write(pcm, 0, pcm.size)
-                    if (info.size > 0) break
-                }
+                val f = packs.poll(150, TimeUnit.MILLISECONDS)
+                if (f == null) fill = true else out.write(f, 0, f.size)
             }
-        } finally { try { out.release() } catch (e: Exception) { }; dec.release() }
+        } finally { try { out.release() } catch (e: Exception) { } }
     }
 }
 

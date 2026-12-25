@@ -264,7 +264,10 @@ object Engine {
 
     // Arama
     fun callSignal(r: Room, p: JSONObject, sure: Boolean) {
-        if (sure) { if (p.str("a") == "ring") invitePeer(r); post(r, "call", p, ref = "") } else live(r, "call", p, true)
+        if (sure) {
+            if (p.str("a") == "ring") invitePeer(r)
+            db.enqueue(r.id, seal(r, "call", p, Crypto.newId(), now()), "", true); Net.kick()
+        } else Net.urgent(r, seal(r, "call", p, Crypto.newId(), now()))
     }
     /** Meydan'dan hiç yazışılmamış biri telefonu çaldıramaz. */
     fun callAllowed(r: Room) = db.room(r.via)?.kind == "group" || db.msgs("m.room=? AND m.uid=? LIMIT 1", r.id, uid).isNotEmpty()
@@ -368,7 +371,7 @@ object Engine {
                 }
             }
             "rcpt" -> db.mark(room.id, from, p.optLong("dl"), p.optLong("rd"))
-            "call" -> if (room.kind == "dm") { Calls.signal(room, ts, p); if (p.str("a") != "ring") return }
+            "call" -> if (room.kind == "dm") { Calls.signal(room, id, ts, p); if (p.str("a") != "ring") return }
             "typ" -> {
                 val until = now() + 5000
                 typing.update { it + (room.id to ((it[room.id] ?: emptyMap()) + (name to until))) }

@@ -1,5 +1,5 @@
 """Test için ikinci kişi: uygulamayla aynı protokolü bağımsız olarak konuşur."""
-import base64, hashlib, json, os, threading, time, requests
+import base64, hashlib, json, os, threading, time, zlib, requests
 import paho.mqtt.client as mqtt
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
@@ -19,7 +19,7 @@ class Peer:
         self.m = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id='brz' + self.uid)
         self.m.tls_set(); self.m.on_message = lambda c, u, m: self.relay(m) if m.topic.endswith('/a') else self.recv(m.topic.split('/')[2], m.payload.decode(), 'mqtt')
         self.m.on_connect = lambda *a: [self.m.subscribe([('borazan/v1/%s/m' % t, 1), ('borazan/v1/%s/e' % t, 0)]) for t in self.rooms]
-        self.m.connect('broker.hivemq.com', 8883, 60); self.m.loop_start()
+        self.m.connect('broker.emqx.io', 8883, 60); self.m.loop_start()
     def join(self, secret):
         t = 'brz' + sha('borazan|topic|' + secret).hex()[:32]
         self.rooms[t] = sha('borazan|key|' + secret); self.m.subscribe([('borazan/v1/%s/m' % t, 1), ('borazan/v1/%s/e' % t, 0)]); time.sleep(2); return t
@@ -31,6 +31,7 @@ class Peer:
             if uid_of(pk) == self.uid: continue
             serialization.load_der_public_key(pk).verify(unb(sig), ('%s\n%s' % (topic, body)).encode(), ec.ECDSA(hashes.SHA256()))
             j.update(uid=uid_of(pk), topic=topic, how=how)
+            if 'z' in j['p']: j['p']['sdp'] = zlib.decompress(unb(j['p']['z'])).decode()
             with self.lock: self.got.append(j)
             print('   <-', how, j['t'], j['n'], json.dumps(j['p'], ensure_ascii=False)[:110], flush=True)
     def seal(self, topic, typ, p, mid=None):
@@ -57,14 +58,25 @@ class Peer:
         s = self.key.exchange(ec.ECDH(), serialization.load_der_public_key(other)).hex()
         return sha('borazan|dm|' + s + '|' + '|'.join(sorted([self.uid, uid_of(other)]))).hex()
     # --- arama ---
-    def call(self, topic, cid, a, **k): return self.send(topic, 'call', dict(c=cid, a=a, **k))
+    def call(self, topic, cid, a, via='mqtt', sdp=None, **k):
+        if sdp: k['z'] = b64(zlib.compress(sdp.encode(), 9))
+        return self.send(topic, 'call', dict(c=cid, a=a, **k), via)
+    def nt(self, t):
+        def run():
+            while True:
+                try:
+                    for l in requests.get(f'https://ntfy.sh/{t}/json', stream=True, timeout=90).iter_lines(chunk_size=1):
+                        j = json.loads(l)
+                        if j['event'] == 'message': self.recv(t, j['message'], 'ntfy')
+                except Exception as e: print('ntfy dinleme', type(e).__name__); time.sleep(2)
+        threading.Thread(target=run, daemon=True).start()
     def relay_on(self, topic, cid, secret, caller):
-        self.rk = (sha('borazan|call|%s|%s' % (cid, secret)), caller); self.rn = 0; self.rb = set(); self.m.subscribe('borazan/v1/%s/a' % topic)
+        self.rk = (sha('borazan|call2|%s|%s' % (cid, secret)), caller); self.rn = 0; self.rb = set(); self.m.subscribe('borazan/v1/%s/a' % topic)
     def relay(self, m):
         """Uygulamanın ses paketini çözüp aynen geri yollar."""
         k, caller = self.rk; pl = AESGCM(k).decrypt(m.payload[:12], m.payload[12:], None)
         if pl[0] == int(caller): return
-        self.rn += 1; self.rb.add(pl[5]); iv = os.urandom(12)
+        self.rn += 1; self.rb.add(len(pl)); iv = os.urandom(12)
         self.m.publish(m.topic, iv + AESGCM(k).encrypt(iv, bytes([int(caller)]) + pl[1:], None))
     def wait(self, cond, sec=40):
         end = time.time() + sec

@@ -57,7 +57,7 @@ import androidx.compose.ui.unit.sp
 
 @Composable fun SettingsScreen() {
     val c = LocalContext.current; val look = LocalLook.current; val tick = resumeTick()
-    var face by remember { mutableStateOf(false) }; var about by remember { mutableStateOf(Prefs.about) }
+    var rec by remember { mutableStateOf<String?>(null) }; var face by remember { mutableStateOf(false) }; var about by remember { mutableStateOf(Prefs.about) }
     val notif = remember(tick) { canNotify(c) }; val bat = remember(tick) { batteryFree(c) }
     val blocked by live(emptyList<User>()) { Engine.db.people().filter { it.blocked } }
     DisposableEffect(Unit) { onDispose { Prefs.about = about.trim(); Horn.stop(); Engine.presence(true) } }
@@ -110,11 +110,14 @@ import androidx.compose.ui.unit.sp
         }
         if (blocked.isNotEmpty()) Group("Engellenenler") { blocked.forEach { u -> Row(Modifier.fillMaxWidth().padding(18.dp, 8.dp), verticalAlignment = Alignment.CenterVertically) { Face(u.avatar, u.color, 38.dp); Text(u.name, Modifier.weight(1f).padding(start = 14.dp)); TextButton({ Engine.block(u, false) }) { Text("Engeli kaldır") } } } }
         Group("Uygulama") {
+            MenuLine(Icons.Rounded.Call, "Son aramanın kaydı", sub = "Arama sorununda kopyalayıp gönderebilirsin") { rec = Calls.record().ifEmpty { "Bu açılışta arama yapılmadı." } }
             MenuLine(Icons.Rounded.Share, "Uygulamayı arkadaşına gönder") { shareText(c, "Borazan'ı indir, trompetli sohbete gel! 🎺\n${BuildInfo.DOWNLOAD}") }
             MenuLine(Icons.Rounded.SystemUpdate, "Son sürümü indir", sub = "Yüklü sürüm: ${BuildConfig.VERSION_NAME}") { try { c.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(BuildInfo.PAGE))) } catch (e: Exception) { } }
         }
         Text("Mesajlar telefonunda şifrelenir. Meydan herkese açıktır; özel konular için oda kur.", Modifier.padding(28.dp, 18.dp), style = MaterialTheme.typography.bodySmall, color = look.dim)
     }
+    rec?.let { t -> AlertDialog({ rec = null }, title = { Text("Son arama") }, text = { Text(t, Modifier.verticalScroll(rememberScrollState()), style = MaterialTheme.typography.bodySmall) },
+        confirmButton = { TextButton({ c.getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(android.content.ClipData.newPlainText("arama", t)); toast(c, "Kopyalandı"); rec = null }) { Text("Kopyala") } }, dismissButton = { TextButton({ rec = null }) { Text("Kapat") } }) }
     if (face) Sheet({ face = false }) { Column(Modifier.padding(horizontal = 18.dp)) { FacePicker(Prefs.avatar, Prefs.color, { Prefs.avatar = it }, { Prefs.color = it }) } }
 }
 
