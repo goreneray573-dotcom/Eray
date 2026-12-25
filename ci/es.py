@@ -20,9 +20,18 @@ class Peer:
         self.m.tls_set(); self.m.on_message = lambda c, u, m: self.relay(m) if m.topic.endswith('/a') else self.recv(m.topic.split('/')[2], m.payload.decode(), 'mqtt')
         self.m.on_connect = lambda *a: [self.m.subscribe([('borazan/v1/%s/m' % t, 1), ('borazan/v1/%s/e' % t, 0)]) for t in self.rooms]
         self.m.connect('broker.hivemq.com', 8883, 60); self.m.loop_start()
-    def join(self, secret):
+    def nt(self, t):
+        def run():
+            while True:
+                try:
+                    for l in requests.get(f'https://ntfy.sh/{t}/json', stream=True, timeout=90).iter_lines():
+                        j = json.loads(l)
+                        if j['event'] == 'message': self.recv(t, j['message'], 'ntfy')
+                except Exception as e: print('ntfy dinleme', type(e).__name__); time.sleep(2)
+        threading.Thread(target=run, daemon=True).start()
+    def join(self, secret, nt=False):
         t = 'brz' + sha('borazan|topic|' + secret).hex()[:32]
-        self.rooms[t] = sha('borazan|key|' + secret); self.m.subscribe([('borazan/v1/%s/m' % t, 1), ('borazan/v1/%s/e' % t, 0)]); time.sleep(2); return t
+        self.rooms[t] = sha('borazan|key|' + secret); self.m.subscribe([('borazan/v1/%s/m' % t, 1), ('borazan/v1/%s/e' % t, 0)]); (self.nt(t) if nt else None); time.sleep(2); return t
     def recv(self, topic, data, how):
         for line in data.split('\n'):
             if len(line) < 40 or topic not in self.rooms: continue

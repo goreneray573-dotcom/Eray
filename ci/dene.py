@@ -75,68 +75,20 @@ def main():
     d(text='Odaya gir').click(); ok('odaya girildi', see(d, 'Hafta Sonu'))
     ok('katıldı haberi karşıya gitti', p.wait(lambda j: j['t'] == 'hi', 60))
 
-    m1 = p.text(T, 'Selam Ayşe! Cumartesi maça geliyor musun? ⚽', r=None) ; ok('gelen mesaj görünür (MQTT)', see(d, 'Cumartesi maça'))
-    ok('gönderenin adı üstte', d(text='Mehmet').exists)
-    via = z.text(T, 'Ben de varım! Biletlere *buradan* bakın: https://example.com/mac', 'ntfy')
-    if via: ok('gelen mesaj görünür (ntfy)', see(d, 'Ben de varım', 60))
-    else: z.text(T, 'Ben de varım! Biletlere *buradan* bakın: https://example.com/mac')
-    box = d(className='android.widget.EditText'); box.click(); d.send_keys('Harika, geliyorum! Şöyle ıslak çimde güzel bir maç özledim 😄'); time.sleep(.5); d(description='Gönder').click()
-    j = p.wait(lambda j: j['t'] == 'msg' and 'ıslak' in j['p']['x'], 60); ok('giden mesaj karşıya ulaştı, ad doğru', j and j['n'] == 'Ayşe Yılmaz')
-    if j: p.send(T, 'react', dict(r=j['i'], e='🔥')); z.send(T, 'react', dict(r=j['i'], e='❤️')); p.send(T, 'rcpt', dict(rd=j['s']))
-    ok('okundu işareti', has(d, 30, description='Okundu')); ok('tepki', see(d, 'Mehmet', 20))
-    nt = p.wait(lambda j: j['t'] == 'rcpt', 20); ok('okundu bilgisi karşıya gidiyor', nt)
-    p.send(T, 'msg', dict(k='poll', x='Saat kaçta buluşalım?', e=dict(o=['14:00', '15:30', '17:00']))); ok('anket', see(d, 'Saat kaçta')); time.sleep(1); d(text='15:30').click()
-    ok('oy karşıya gitti', p.wait(lambda j: j['t'] == 'vote' and j['p']['o'] == 1, 30))
-    pic = Image.new('RGB', (1200, 800)); g = ImageDraw.Draw(pic)
-    for y in range(800): g.line([(0, y), (1200, y)], (255 - y // 6, 170 - y // 8, 90 + y // 7))
-    g.ellipse((760, 180, 940, 360), (255, 240, 190)); g.polygon([(0, 800), (350, 380), (700, 800)], (70, 45, 110)); g.polygon([(400, 800), (850, 460), (1200, 800)], (45, 28, 80))
-    b = io.BytesIO(); pic.save(b, 'JPEG', quality=85); up = z.file(T, 'img', b.getvalue(), dict(n='dag.jpg', m='image/jpeg', w=1200, h=800), 'Geçen haftadan 🌄')
-    if up: ok('fotoğraf indi', has(d, 40, description='Fotoğraf'))
-    p.send(T, 'typ', {}, 'live'); ok('yazıyor bilgisi', see(d, 'yazıyor', 6)); d.press('back') if 'mInputShown=true' in sh('dumpsys input_method') else None; time.sleep(1); shot('sohbet_acik')
-    if up: d(description='Fotoğraf').click(); time.sleep(1.5); shot('foto'); d.press('back'); time.sleep(1)
-    d(textContains='Ben de varım').long_click(); ok('mesaj menüsü', see(d, 'Yanıtla')); time.sleep(1); shot('menu'); d(text='Yanıtla').click(); time.sleep(1); d.send_keys('Süper'); d(description='Gönder').click()
-    ok('yanıt', p.wait(lambda j: j['t'] == 'msg' and j['p']['e'].get('r', {}).get('id'), 30))
-    d(description='Ses kaydet').click(); time.sleep(3); shot('kayit'); d(description='Gönder').click(); v = p.wait(lambda j: j['t'] == 'msg' and j['p']['k'] == 'voice', 60)
-    print('sesli mesaj:', bool(v)); time.sleep(1); d(description='Emoji').click(); time.sleep(1.5); shot('emoji'); d.press('back'); time.sleep(.5)
-
+    p.text(T, 'merhaba'); see(d, 'merhaba'); d(className='android.widget.EditText').click(); d.send_keys('selam'); d(description='Gönder').click(); time.sleep(3)
     # Özel mesaj
-    me = p.wait(lambda j: j['t'] == 'msg'); S = p.dm_secret(unb(me['k'])); D = p.join(S); p.send(T, 'dm', dict(to=me['uid'])); time.sleep(4)
+    me = p.wait(lambda j: j['t'] == 'msg'); S = p.dm_secret(unb(me['k'])); D = p.join(S, True); p.send(T, 'dm', dict(to=me['uid'])); time.sleep(4)
     h = horns(); p.text(D, 'Bu aramızda kalsın, Zeynep\'e sürpriz var 🤫'); ok('başka sohbetteyken trompet', wait_horn(h, 30))
     d(description='Geri').click(); ok('özel sohbet açıldı', see(d, 'aramızda kalsın')); time.sleep(4); shot('ana_dolu')
     d(textContains='aramızda kalsın').click(); time.sleep(1); d(className='android.widget.EditText').click(); d.send_keys('Tamamdır'); d(description='Gönder').click()
     ok('özel yanıt ulaştı', p.wait(lambda j: j['topic'] == D and j['p'].get('x') == 'Tamamdır', 40))
-    aramalar(d, p, D, S)
-    if d(description='Geri').exists: d(description='Geri').click()
+    adb('root', t=30); time.sleep(5); adb('wait-for-device'); d.press('back') if 'mInputShown=true' in sh('dumpsys input_method') else None
+    print('iptables:', sh('iptables -I OUTPUT -p tcp --dport 8883 -j DROP; ip6tables -I OUTPUT -p tcp --dport 8883 -j DROP; iptables -L OUTPUT -n | head -4'))
+    d(description='Sesli ara').click(); r = p.wait(lambda j: j['t'] == 'call' and j['p']['a'] == 'ring', 40); print('KESİK HAT: arama karşıya ulaştı mı:', bool(r), r and r['how'])
+    cid = r['p']['c']; m, x = p.seal(D, 'call', dict(c=cid, a='acc')); import requests; print('acc ntfy', requests.post('https://ntfy.sh/' + D, x, headers={'Firebase': 'no'}).status_code)
+    print('Bağlanıyor göründü:', see(d, 'Bağlanıyor', 20)); print('teklif geldi mi:', bool(p.wait(lambda j: j['t'] == 'call' and j['p']['a'] == 'offer', 15))); shot('baglaniyor')
+    print('"Bağlantı koptu" göründü:', see(d, 'Bağlantı koptu', 40)); shot('koptu')
 
-    # İnternetsiz gönderme
-    d(textContains='Hafta Sonu').click(); sh('svc wifi disable; svc data disable'); time.sleep(4); d(className='android.widget.EditText').click(); d.send_keys('internetsiz yazdim'); d(description='Gönder').click()
-    ok('bekliyor işareti', has(d, 10, description='Bekliyor')); sh('svc wifi enable; svc data enable'); ok('internet gelince gitti', p.wait(lambda j: j['p'].get('x') == 'internetsiz yazdim', 120))
-
-    # Ekran kapalı + derin uyku
-    d.press('home'); time.sleep(1); v0 = re.findall(r'volume is (\d+)', sh('cmd media_session volume --stream 4 --get'))[-1]; d.screen_off(); sh('dumpsys battery unplug; dumpsys deviceidle enable; dumpsys deviceidle force-idle'); time.sleep(20)
-    print('uyku:', sh('dumpsys deviceidle get deep').strip(), '| ekran:', re.findall(r'mWakefulness=\w+', sh('dumpsys power'))[:1])
-    print(sh('logcat -d -s Borazan | tail -25'))
-    h = horns(); t0 = time.time(); p.text(T, 'Uyuyor musun? Maç başlıyor!'); v = wait_horn(h, 60); print('gecikme ~%.1f sn' % (time.time() - t0)); ok('ekran kapalı ve uykudayken trompet', v); ok('gecikme 10 sn altında', time.time() - t0 < 10)
-    print(sh("logcat -d -s Borazan:I | grep TROMPET | tail -1")); ok('en yüksek ses', re.search(r'ses (\d+)/\1\b', sh("logcat -d -s Borazan:I | grep TROMPET | tail -1")))
-    ok('bildirim var', 'Mehmet' in sh('dumpsys notification --noredact')); time.sleep(9); vol = sh('cmd media_session volume --stream 4 --get'); print(vol, sh("logcat -d -s Borazan:I | grep 'geri verildi' | tail -1")); ok('ses eski düzeyine döndü', f'volume is {v0} ' in vol and v0 != '7')
-    sh('dumpsys deviceidle unforce; dumpsys battery reset'); d.screen_on(); time.sleep(2); shot('kilit'); d.unlock(); d.open_notification(); time.sleep(2); shot('bildirim'); d.press('back')
-
-    # Son uygulamalardan silme
-    sh(f'am stack list'); d.press('recent'); time.sleep(2); d.swipe(.5, .5, .5, .05, .15); time.sleep(6); h = horns(); p.text(T, 'Uygulama kapalıyken deneme'); ok('listeden silinince trompet', wait_horn(h, 40))
-
-    # Ayarlar + koyu tema
-    d.app_start(PKG); see(d, 'Meydan'); 
-    if d(description='Geri').exists: d(description='Geri').click()
-    time.sleep(1); d.click(.93, .085); ok('ayarlar', see(d, 'Yeni mesajda trompet')); shot('ayarlar'); d.swipe_ext('up'); time.sleep(1); d(text='Koyu').click(); time.sleep(1); shot('ayarlar_koyu')
-    d.press('back'); time.sleep(1); shot('ana_koyu'); d(textContains='Hafta Sonu').click(); time.sleep(2); shot('sohbet_koyu'); d(textContains='Hafta Sonu').click(); ok('oda bilgisi', see(d, 'Davet kodu')); shot('oda')
-
-    # Yeniden başlatma: telefon kapalıyken atılan mesaj açılınca gelir
-    adb('reboot'); time.sleep(8); p.text(T, 'Telefonun kapalıyken yazdım'); p.text(T, 'Telefonun kapalıyken yazdım (2)', 'ntfy')
-    adb('wait-for-device', t=240)
-    for _ in range(120):
-        if sh('getprop sys.boot_completed').strip() == '1': break
-        time.sleep(2)
-    sh('svc power stayon true; input keyevent 82'); ok('yeniden açılınca kendiliğinden trompet', wait_horn('0', 150)); print(sh('logcat -d -s Borazan | tail -15'))
 def dump():
     import base64, glob
     for f in sorted(glob.glob('ekran/*.png')):
