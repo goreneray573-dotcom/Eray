@@ -245,6 +245,7 @@ val RoomFaces = listOf("🎉", "🏠", "👨‍👩‍👧", "🎓", "⚽", "�
 
 @Composable fun PersonSheet(u: User, online: Boolean, room: String?, close: () -> Unit) {
     val via by live<String?>(null, u.uid) { room ?: Engine.db.rooms().filter { it.kind != "dm" }.sortedBy { it.kind == "public" }.firstOrNull { r -> Engine.db.members(r.id).any { it.uid == u.uid } }?.id }
+    val call = rememberCaller()
     Sheet(close) {
         Column(Modifier.fillMaxWidth().padding(24.dp, 4.dp, 24.dp, 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Face(u.avatar, u.color, 92.dp, online = online)
@@ -254,6 +255,9 @@ val RoomFaces = listOf("🎉", "🏠", "👨‍👩‍👧", "🎓", "⚽", "�
         }
         if (!u.blocked) MenuLine(Icons.Rounded.ChatBubble, "Özel mesaj gönder", sub = "Yalnızca ikiniz okuyabilirsiniz") {
             Engine.io { val id = Engine.openDm(u.uid, via ?: Engine.publicRoom); if (id != null) withContext(Dispatchers.Main) { close(); Nav.chat(id) } }
+        }
+        if (!u.blocked) MenuLine(Icons.Rounded.Call, "Sesli ara", sub = "İnternet üzerinden, ücretsiz") {
+            Engine.io { val id = Engine.openDm(u.uid, via ?: Engine.publicRoom); if (id != null) withContext(Dispatchers.Main) { Nav.chat(id); call(id) } }
         }
         MenuLine(Icons.Rounded.Block, if (u.blocked) "Engeli kaldır" else "Engelle", danger = !u.blocked, sub = if (u.blocked) null else "Mesajları sana hiç ulaşmaz") { Engine.block(u, !u.blocked); close() }
     }

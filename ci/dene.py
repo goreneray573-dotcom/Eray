@@ -3,6 +3,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 import uiautomator2 as u2
 from PIL import Image, ImageDraw
 from es import Peer, unb
+from hat import Hat
 PKG = 'com.eray.borazan'; os.makedirs('ekran', exist_ok=True); bad = []; n = [0]
 def adb(*a, t=60):
     r = subprocess.run(['adb', *a], capture_output=True, text=True, timeout=t); return r.stdout + r.stderr
@@ -23,6 +24,35 @@ def wait_horn(before, sec=60):
     return False
 def has(d, sec=25, **k): return d(**k).wait(timeout=sec)
 def see(d, t, sec=30): return has(d, sec, textContains=t)
+
+def aramalar(d, p, D, S):
+    sig = lambda cid, a, sec=30: p.wait(lambda j: j['t'] == 'call' and j['p']['a'] == a and (cid is None or j['p']['c'] == cid), sec)
+    if 'mInputShown=true' in sh('dumpsys input_method'): d.press('back')
+    time.sleep(1); shot('ozel_sohbet')
+    log = lambda t: sh("logcat -d -s Borazan | grep '%s' | tail -1" % t)
+    # 1) Giden arama, doğrudan bağlantı
+    d(description='Sesli ara').click(); r = sig(None, 'ring'); ok('giden arama karşıya ulaştı', r); cid = r['p']['c']
+    p.call(D, cid, 'ringing'); ok('çalıyor yazısı', see(d, 'Çalıyor', 15)); shot('arama_giden'); p.call(D, cid, 'acc'); o = sig(cid, 'offer', 25); ok('bağlantı teklifi', o)
+    hat = Hat(); p.call(D, cid, 'answer', sdp=hat.reply(o['p']['sdp'])); ok('görüşme bağlandı', see(d, '0:0', 20)); time.sleep(5)
+    print('karşıya gelen ses karesi:', hat.n); ok('ses karşıya gidiyor', hat.n > 100); x = log('alınan paket'); print(x); ok('ses telefona geliyor', int((re.findall(r'paket: (\d+)', x) or [0])[-1]) > 50)
+    ok('görüşme servisi', 'CallService' in sh(f'dumpsys activity services {PKG}')); d(description='Sessiz').click(); time.sleep(.5); d(description='Hoparlör').click(); time.sleep(1); shot('gorusme')
+    d(description='Küçült').click(); ok('küçültme şeridi', see(d, 'Aramaya dön', 10)); time.sleep(1); shot('serit'); d(text='Aramaya dön').click(); time.sleep(1.5)
+    d(description='Kapat').click(); ok('kapatma karşıya gitti', sig(cid, 'end')); ok('arama kaydı', see(d, 'Sesli arama · 0:', 15)); hat.close(); time.sleep(3)
+    ok('ses kipi normale döndü', 'MODE_IN_COMMUNICATION' not in ''.join(re.findall(r'mode \(internal\).*|Mode : .*|- mode.*', sh('dumpsys audio'))[:3]))
+    # 2) Gelen arama: ekran kapalı, uygulama arkada
+    d.press('home'); d.screen_off(); time.sleep(4); h = horns(); cid = os.urandom(8).hex(); p.call(D, cid, 'ring'); ok('ekran kapalıyken arama çalıyor', wait_horn(h, 30)); ok('çalıyor bilgisi', sig(cid, 'ringing'))
+    ok('arama ekranı kendiliğinden açıldı', see(d, 'Seni arıyor', 15)); ok('ekran yandı', 'mWakefulness=Awake' in sh('dumpsys power')); time.sleep(6); ok('trompet cevaplanana dek çalıyor', 'geri verildi' not in log('TROMPET\\|geri verildi')); shot('arama_gelen')
+    d(description='Cevapla').click(); ok('cevap karşıya gitti', sig(cid, 'acc')); hat = Hat(); p.call(D, cid, 'offer', sdp=hat.offer()); w = sig(cid, 'answer', 25); ok('bağlantı cevabı', w); hat.answer(w['p']['sdp'])
+    ok('gelen görüşme bağlandı', see(d, '0:0', 20)); time.sleep(4); ok('gelen görüşmede ses', hat.n > 80); print('kare:', hat.n); p.call(D, cid, 'end'); ok('karşı kapatınca bitti', see(d, 'Görüşme bitti', 10)); hat.close(); time.sleep(3)
+    # 3) Doğrudan bağlantı kurulamıyor: yedek hat
+    d.screen_on(); d.unlock(); d.app_start(PKG); time.sleep(2); d(description='Sesli ara').click(); time.sleep(3); r = [j for j in p.got if j['t'] == 'call' and j['p']['a'] == 'ring'][-1]; cid = r['p']['c']
+    p.relay_on(D, cid, S, False); p.call(D, cid, 'acc'); ok('yedek hatta geçiş', sig(cid, 'relay', 30)); ok('yedek hatta görüşme', see(d, 'Yedek hat', 20)); n0 = p.rn; time.sleep(8); print('yedek paket/sn: %.1f, kare boyu %s' % ((p.rn - n0) / 8, p.rb)); ok('yedek hatta ses akıyor', p.rn - n0 > 80); print(log('yedek paket')); ok('yedek ses telefona dönüyor', log('yedek paket')); shot('yedek')
+    d(description='Kapat').click(); time.sleep(3)
+    # 4) Cevapsız ve reddetme
+    d.press('home'); cid = os.urandom(8).hex(); p.call(D, cid, 'ring'); sig(cid, 'ringing'); time.sleep(3); shot('arama_bildirim'); p.call(D, cid, 'end'); time.sleep(3); ok('cevapsız arama bildirimi', 'Cevapsız sesli arama' in sh('dumpsys notification --noredact'))
+    cid = os.urandom(8).hex(); p.call(D, cid, 'ring'); sig(cid, 'ringing'); time.sleep(1); d.open_notification(); time.sleep(1.5)
+    b = d(textMatches='(?i)decline|reddet'); b.click() if b.exists else sh(f'am start -n {PKG}/.CallActivity'); ok('reddetme karşıya gitti', sig(cid, 'dec', 15)); d.press('home'); time.sleep(3)
+    d.app_start(PKG); time.sleep(2); shot('arama_kayitlari')
 
 def main():
     print(adb('install', '-r', 'Borazan.apk', t=180)); sh('logcat -G 4M; settings put global hide_error_dialogs 1; am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS'); time.sleep(20); d = u2.connect(); d.implicitly_wait(15)
@@ -73,7 +103,9 @@ def main():
     h = horns(); p.text(D, 'Bu aramızda kalsın, Zeynep\'e sürpriz var 🤫'); ok('başka sohbetteyken trompet', wait_horn(h, 30))
     d(description='Geri').click(); ok('özel sohbet açıldı', see(d, 'aramızda kalsın')); time.sleep(4); shot('ana_dolu')
     d(textContains='aramızda kalsın').click(); time.sleep(1); d(className='android.widget.EditText').click(); d.send_keys('Tamamdır'); d(description='Gönder').click()
-    ok('özel yanıt ulaştı', p.wait(lambda j: j['topic'] == D and j['p'].get('x') == 'Tamamdır', 40)); d(description='Geri').click()
+    ok('özel yanıt ulaştı', p.wait(lambda j: j['topic'] == D and j['p'].get('x') == 'Tamamdır', 40))
+    aramalar(d, p, D, S)
+    if d(description='Geri').exists: d(description='Geri').click()
 
     # İnternetsiz gönderme
     d(textContains='Hafta Sonu').click(); sh('svc wifi disable; svc data disable'); time.sleep(4); d(className='android.widget.EditText').click(); d.send_keys('internetsiz yazdim'); d(description='Gönder').click()

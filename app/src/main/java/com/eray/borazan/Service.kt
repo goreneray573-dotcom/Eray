@@ -93,6 +93,7 @@ class WakeReceiver : BroadcastReceiver() {
 /** Bildirimden yanıtla / okundu yap. */
 class ActionReceiver : BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent) {
+        if (i.action == "arama_kapat") { Calls.hangup(); return }
         val room = i.getStringExtra("room") ?: return
         val text = RemoteInput.getResultsFromIntent(i)?.getCharSequence("yanit")?.toString()
         val pending = goAsync()
@@ -109,6 +110,8 @@ class ActionReceiver : BroadcastReceiver() {
 object Notifier {
     const val LISTEN = "dinleme"
     private const val MSG = "mesaj"
+    private const val CALL = "arama"
+    private const val ONGOING = "gorusme"
 
     fun channels(c: Context) {
         val nm = c.getSystemService(NotificationManager::class.java)
@@ -117,7 +120,34 @@ object Notifier {
             description = "Trompet sesini Borazan'ın kendisi çalar"; setSound(null, null); enableVibration(false); enableLights(true)
             lockscreenVisibility = NotificationCompat.VISIBILITY_PRIVATE
         })
+        nm.createNotificationChannel(NotificationChannel(CALL, "Gelen aramalar", NotificationManager.IMPORTANCE_HIGH).apply {
+            description = "Trompet sesini Borazan'ın kendisi çalar"; setSound(null, null); enableVibration(false); lockscreenVisibility = NotificationCompat.VISIBILITY_PUBLIC
+        })
+        nm.createNotificationChannel(NotificationChannel(ONGOING, "Süren görüşme", NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) })
     }
+
+    private fun callOpen(c: Context, answer: Boolean) = PendingIntent.getActivity(c, if (answer) 91 else 90, CallActivity.intent(c, answer).setAction(if (answer) "cevapla" else "ac"), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+    private fun callEnd(c: Context) = PendingIntent.getBroadcast(c, 92, Intent(c, ActionReceiver::class.java).setAction("arama_kapat"), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+    private fun person(s: CallUi) = Person.Builder().setName(s.name).setIcon(IconCompat.createWithBitmap(face(s.avatar, s.color))).setImportant(true).build()
+
+    fun incoming(s: CallUi) {
+        val c = Engine.app
+        put(2, NotificationCompat.Builder(c, CALL).setSmallIcon(R.drawable.ic_stat).setColor(0xFFE08A1E.toInt()).setContentTitle(s.name).setContentText("Sesli arama")
+            .setCategory(NotificationCompat.CATEGORY_CALL).setPriority(NotificationCompat.PRIORITY_MAX).setVisibility(NotificationCompat.VISIBILITY_PUBLIC).setOngoing(true).setGroup("arama")
+            .setContentIntent(callOpen(c, false)).setFullScreenIntent(callOpen(c, false), true)
+            .setStyle(NotificationCompat.CallStyle.forIncomingCall(person(s), callEnd(c), callOpen(c, true))).build())
+    }
+    fun ongoing(c: Context, s: CallUi?): android.app.Notification {
+        val b = NotificationCompat.Builder(c, ONGOING).setSmallIcon(R.drawable.ic_stat).setColor(0xFF1E7A4C.toInt()).setContentTitle(s?.name ?: "Borazan").setOngoing(true).setGroup("arama")
+            .setCategory(NotificationCompat.CATEGORY_CALL).setContentIntent(callOpen(c, false))
+        if (s != null) {
+            b.setContentText(if (s.ph == Ph.ACTIVE) "Sesli görüşme sürüyor" else "Sesli arama").addAction(R.drawable.ic_stat, "Kapat", callEnd(c))
+            if (s.ph == Ph.ACTIVE) b.setWhen(s.since).setShowWhen(true).setUsesChronometer(true)
+        }
+        return b.build()
+    }
+    fun put(id: Int, n: android.app.Notification) = try { NotificationManagerCompat.from(Engine.app).notify(id, n) } catch (e: Exception) { Log.w(Engine.TAG, "arama bildirimi", e); Unit }
+    fun callClear() = NotificationManagerCompat.from(Engine.app).cancel(2)
 
     fun openIntent(c: Context, room: String?): PendingIntent = PendingIntent.getActivity(c, room.hashCode(),
         Intent(c, MainActivity::class.java).putExtra("room", room).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
@@ -183,7 +213,28 @@ object Horn {
     }
     fun test(tune: Int) = main.post { stop(); start(tune) }
 
-    private fun start(tune: Int) {
+    @Volatile private var ringing = false
+    private var phone: android.media.Ringtone? = null
+
+    /** Gelen arama: cevaplanana kadar durmadan çalar. */
+    fun ring(room: Room) = main.post {
+        stop()
+        if (quietNow() || room.muted) return@post
+        ringing = true
+        if (Prefs.vibrate) buzz(longArrayOf(0, 500, 300, 500, 900), 0)
+        if (Prefs.horn) start(3, true) else try {
+            phone = android.media.RingtoneManager.getRingtone(Engine.app, android.provider.Settings.System.DEFAULT_RINGTONE_URI)?.apply { if (android.os.Build.VERSION.SDK_INT >= 28) isLooping = true; play() }
+        } catch (e: Exception) { }
+    }
+    fun stopRing() = main.post {
+        if (!ringing) return@post
+        ringing = false
+        try { phone?.stop() } catch (e: Exception) { }; phone = null
+        try { @Suppress("DEPRECATION") (Engine.app.getSystemService(Context.VIBRATOR_SERVICE) as Vibrator).cancel() } catch (e: Exception) { }
+        stop()
+    }
+
+    private fun start(tune: Int, loop: Boolean = false) {
         if (mp != null) return
         val c = Engine.app; val am = c.getSystemService(AudioManager::class.java)
         if (am.mode != AudioManager.MODE_NORMAL) return // görüşme sırasında kulağa trompet çalma
@@ -203,16 +254,17 @@ object Horn {
                 setAudioAttributes(attr); setWakeMode(c, PowerManager.PARTIAL_WAKE_LOCK)
                 c.resources.openRawResourceFd(res[tune.coerceIn(0, 3)]).use { setDataSource(it.fileDescriptor, it.startOffset, it.length) }
                 setOnCompletionListener { stop() }
-                setOnErrorListener { _, _, _ -> stop(); true }
-                prepare(); start()
+                setOnErrorListener { _, _, _ -> ringing = false; stop(); true }
+                isLooping = loop; prepare(); start()
             }
             last = SystemClock.elapsedRealtime(); val mine = last
-            main.postDelayed({ if (last == mine) stop() }, 8000)
+            if (!loop) main.postDelayed({ if (last == mine) stop() }, 8000)
             Log.i(Engine.TAG, "TROMPET çalıyor: ${names[tune.coerceIn(0, 3)]}, ses ${am.getStreamVolume(AudioManager.STREAM_ALARM)}/${am.getStreamMaxVolume(AudioManager.STREAM_ALARM)}")
         } catch (e: Exception) { Log.w(Engine.TAG, "trompet çalamadı", e); stop() }
     }
 
     fun stop() {
+        if (ringing) return
         try { mp?.release() } catch (e: Exception) { }
         mp = null
         focus?.let { Engine.app.getSystemService(AudioManager::class.java).abandonAudioFocusRequest(it) }; focus = null
@@ -229,8 +281,8 @@ object Horn {
     private val earTypes = setOf(AudioDeviceInfo.TYPE_WIRED_HEADPHONES, AudioDeviceInfo.TYPE_WIRED_HEADSET, AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,
         AudioDeviceInfo.TYPE_BLUETOOTH_SCO, AudioDeviceInfo.TYPE_USB_HEADSET, 26 /* BLE_HEADSET */)
 
-    private fun buzz(p: LongArray) = try {
-        @Suppress("DEPRECATION") (Engine.app.getSystemService(Context.VIBRATOR_SERVICE) as Vibrator).vibrate(VibrationEffect.createWaveform(p, -1))
+    private fun buzz(p: LongArray, repeat: Int = -1) = try {
+        @Suppress("DEPRECATION") (Engine.app.getSystemService(Context.VIBRATOR_SERVICE) as Vibrator).vibrate(VibrationEffect.createWaveform(p, repeat))
     } catch (e: Exception) { }
 
     fun tap() { if (Engine.foreground && Prefs.vibrate) main.post { buzz(longArrayOf(0, 25)) } }

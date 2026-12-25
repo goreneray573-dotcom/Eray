@@ -104,6 +104,8 @@ import androidx.compose.ui.unit.sp
         Group("Arka planda çalışma") {
             MenuLine(if (notif) Icons.Rounded.CheckCircle else Icons.Rounded.ErrorOutline, "Bildirim izni", !notif, if (notif) "Açık" else "Kapalı. Dokun ve aç") { openAppSettings(c) }
             MenuLine(if (bat) Icons.Rounded.CheckCircle else Icons.Rounded.ErrorOutline, "Pil kısıtlaması", !bat, if (bat) "Kaldırıldı, hazır" else "Mesajlar gecikebilir. Dokun ve kaldır") { askBattery(c) }
+            if (android.os.Build.VERSION.SDK_INT >= 34 && remember(tick) { !c.getSystemService(android.app.NotificationManager::class.java).canUseFullScreenIntent() })
+                MenuLine(Icons.Rounded.ErrorOutline, "Tam ekran arama", true, "Kapalı. Kilitliyken arama ekranı açılmaz. Dokun ve aç") { try { c.startActivity(Intent(android.provider.Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:" + c.packageName))) } catch (e: Exception) { openAppSettings(c) } }
             MenuLine(Icons.Rounded.RocketLaunch, "Otomatik başlatma", sub = "Xiaomi, Oppo, Vivo, Huawei, Samsung") { openAutoStart(c) }
         }
         if (blocked.isNotEmpty()) Group("Engellenenler") { blocked.forEach { u -> Row(Modifier.fillMaxWidth().padding(18.dp, 8.dp), verticalAlignment = Alignment.CenterVertically) { Face(u.avatar, u.color, 38.dp); Text(u.name, Modifier.weight(1f).padding(start = 14.dp)); TextButton({ Engine.block(u, false) }) { Text("Engeli kaldır") } } } }

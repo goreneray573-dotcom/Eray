@@ -32,6 +32,7 @@ data class Msg(
         kind == "voice" -> "🎤 Sesli mesaj"
         kind == "file" -> "📎 " + (file?.str("n") ?: "Dosya")
         kind == "poll" -> "📊 $text"
+        kind == "call" -> "📞 $text"
         kind == "nudge" -> "🎺 Trompet çaldı!"
         else -> text
     }

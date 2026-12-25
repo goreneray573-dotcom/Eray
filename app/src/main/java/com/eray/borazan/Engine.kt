@@ -262,6 +262,20 @@ object Engine {
         return id
     }
 
+    // Arama
+    fun callSignal(r: Room, p: JSONObject, sure: Boolean) {
+        if (sure) { if (p.str("a") == "ring") invitePeer(r); post(r, "call", p, ref = "") } else live(r, "call", p, true)
+    }
+    /** Meydan'dan hiç yazışılmamış biri telefonu çaldıramaz. */
+    fun callAllowed(r: Room) = db.room(r.via)?.kind == "group" || db.msgs("m.room=? AND m.uid=? LIMIT 1", r.id, uid).isNotEmpty()
+    fun callRow(r: Room, id: String, from: String, text: String, seen: Boolean) {
+        val u = if (from == uid) null else db.user(from)
+        db.addMsg(Msg(id, r.id, from, u?.name ?: Prefs.name, u?.avatar ?: Prefs.avatar, u?.color ?: Prefs.color, now(), "call", text, JSONObject(), St.SENT, false, false, false, "", seen), "")
+        bump()
+    }
+    fun callText(id: String, t: String) { db.exec("UPDATE msgs SET body=? WHERE id=?", t, id); bump() }
+    fun callUnseen(id: String) { db.exec("UPDATE msgs SET seen=0 WHERE id=?", id); bump() }
+
     private fun invitePeer(r: Room) {
         if (r.kind != "dm" || r.via.isEmpty()) return
         val heard = db.msgs("m.room=? AND m.uid=? LIMIT 1", r.id, r.peer).isNotEmpty()
@@ -354,6 +368,7 @@ object Engine {
                 }
             }
             "rcpt" -> db.mark(room.id, from, p.optLong("dl"), p.optLong("rd"))
+            "call" -> if (room.kind == "dm") { Calls.signal(room, ts, p); if (p.str("a") != "ring") return }
             "typ" -> {
                 val until = now() + 5000
                 typing.update { it + (room.id to ((it[room.id] ?: emptyMap()) + (name to until))) }

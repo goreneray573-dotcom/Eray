@@ -1,3 +1,7 @@
 -keep class org.eclipse.paho.client.mqttv3.** { *; }
 -dontwarn org.eclipse.paho.client.mqttv3.**
 -keepattributes *Annotation*,SourceFile,LineNumberTable
+-keep class org.webrtc.** { *; }
+-keep class org.jni_zero.** { *; }
+-dontwarn org.webrtc.**
+-dontwarn org.jni_zero.**

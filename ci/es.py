@@ -17,7 +17,7 @@ class Peer:
         self.uid = uid_of(self.pub); self.name, self.avatar, self.color = name, avatar, color
         self.rooms, self.got, self.lock = {}, [], threading.Lock()
         self.m = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id='brz' + self.uid)
-        self.m.tls_set(); self.m.on_message = lambda c, u, m: self.recv(m.topic.split('/')[2], m.payload.decode(), 'mqtt')
+        self.m.tls_set(); self.m.on_message = lambda c, u, m: self.relay(m) if m.topic.endswith('/a') else self.recv(m.topic.split('/')[2], m.payload.decode(), 'mqtt')
         self.m.on_connect = lambda *a: [self.m.subscribe([('borazan/v1/%s/m' % t, 1), ('borazan/v1/%s/e' % t, 0)]) for t in self.rooms]
         self.m.connect('broker.hivemq.com', 8883, 60); self.m.loop_start()
     def join(self, secret):
@@ -56,6 +56,16 @@ class Peer:
     def dm_secret(self, other):
         s = self.key.exchange(ec.ECDH(), serialization.load_der_public_key(other)).hex()
         return sha('borazan|dm|' + s + '|' + '|'.join(sorted([self.uid, uid_of(other)]))).hex()
+    # --- arama ---
+    def call(self, topic, cid, a, **k): return self.send(topic, 'call', dict(c=cid, a=a, **k))
+    def relay_on(self, topic, cid, secret, caller):
+        self.rk = (sha('borazan|call|%s|%s' % (cid, secret)), caller); self.rn = 0; self.rb = set(); self.m.subscribe('borazan/v1/%s/a' % topic)
+    def relay(self, m):
+        """Uygulamanın ses paketini çözüp aynen geri yollar."""
+        k, caller = self.rk; pl = AESGCM(k).decrypt(m.payload[:12], m.payload[12:], None)
+        if pl[0] == int(caller): return
+        self.rn += 1; self.rb.add(pl[5]); iv = os.urandom(12)
+        self.m.publish(m.topic, iv + AESGCM(k).encrypt(iv, bytes([int(caller)]) + pl[1:], None))
     def wait(self, cond, sec=40):
         end = time.time() + sec
         while time.time() < end:

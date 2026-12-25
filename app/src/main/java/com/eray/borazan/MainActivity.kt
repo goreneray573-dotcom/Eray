@@ -82,7 +82,11 @@ class MainActivity : ComponentActivity() {
             }
             BorazanTheme {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                    if (!Prefs.setupDone || Prefs.name.isBlank()) Welcome() else Root()
+                    if (!Prefs.setupDone || Prefs.name.isBlank()) Welcome() else Column {
+                        val call = Calls.state.collectAsState().value
+                        CallBar()
+                        Box(Modifier.weight(1f).then(if (call != null && call.ph != Ph.ENDED) Modifier.consumeWindowInsets(WindowInsets.statusBars) else Modifier)) { Root() }
+                    }
                 }
             }
         }

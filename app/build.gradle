@@ -12,7 +12,8 @@ android {
         minSdk 26
         targetSdk 34
         versionCode runNo
-        versionName "1.0." + runNo
+        versionName "1.1." + runNo
+        ndk { abiFilters 'arm64-v8a', 'armeabi-v7a', 'x86_64' }
     }
     signingConfigs {
         sabit {
@@ -42,7 +43,9 @@ android {
     }
     buildFeatures { compose true; buildConfig true }
     lint { abortOnError false; checkReleaseBuilds false }
-    packaging { resources { excludes += ['META-INF/{AL2.0,LGPL2.1}'] } }
+    packaging {
+        jniLibs { useLegacyPackaging true } // APK küçük kalsın
+        resources { excludes += ['META-INF/{AL2.0,LGPL2.1}'] } }
 }
 dependencies {
     implementation platform('androidx.compose:compose-bom:2024.12.01')
@@ -53,5 +56,6 @@ dependencies {
     implementation 'androidx.activity:activity-compose:1.9.3'
     implementation 'androidx.core:core-ktx:1.15.0'
     implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0'
+    implementation 'io.github.webrtc-sdk:android:137.7151.04'
     implementation 'org.eclipse.paho:org.eclipse.paho.client.mqttv3:1.2.5'
 }

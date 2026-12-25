@@ -205,6 +205,7 @@ private val quick = listOf("❤️", "😂", "👍", "😮", "😢", "🔥", "�
     val doc = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { u -> if (u != null) sendDoc(c, roomId, u) { e -> scope.launch { toast(c, e) } } }
     val mic = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { if (it) { if (!Recorder.start(c)) toast(c, "Mikrofon açılamadı") } else toast(c, "Sesli mesaj için mikrofon izni gerekli") }
 
+    val call = rememberCaller()
     val r = room
     Box(Modifier.fillMaxSize()) {
         Wall(Modifier.matchParentSize())
@@ -230,6 +231,7 @@ private val quick = listOf("❤️", "😂", "👍", "😮", "😢", "🔥", "�
                         }
                     }
                     if (r != null) IconButton({ if (!Engine.sendNudge(roomId)) toast(c, "Biraz bekle, trompetçi nefesleniyor") else { Horn.sent() } }) { Text("🎺", fontSize = 22.sp, modifier = Modifier.semantics { contentDescription = "Trompet çal" }) }
+                    if (r?.kind == "dm") IconButton({ call(roomId) }) { Icon(Icons.Rounded.Call, "Sesli ara") }
                     if (r?.kind == "group") IconButton({ shareText(c, Engine.inviteText(r)) }) { Icon(Icons.Rounded.PersonAdd, "Davet et") }
                 }
             }
@@ -258,7 +260,7 @@ private val quick = listOf("❤️", "😂", "👍", "😮", "😢", "🔥", "�
                             if (m.id == firstUnread.value) Chip("Okunmamış mesajlar", true)
                             if (m.kind == "sys") Chip(m.text)
                             else MessageRow(m, r?.kind ?: "", marks, flash == m.id, onLong = { kb?.hide(); actions = m }, onReply = { reply = m; editing = null },
-                                onFace = { scope.launch { person = withContext(Dispatchers.IO) { Engine.db.user(m.uid) } } }, onJump = { jump(it) })
+                                onFace = { scope.launch { person = withContext(Dispatchers.IO) { Engine.db.user(m.uid) } } }, onJump = { jump(it) }, onCall = { call(roomId) })
                         }
                     }
                 }
@@ -295,14 +297,14 @@ private val quick = listOf("❤️", "😂", "👍", "😮", "😢", "🔥", "�
             }
             if (!m.deleted) {
                 MenuLine(Icons.AutoMirrored.Rounded.Reply, "Yanıtla") { reply = m; editing = null; actions = null }
-                if (m.text.isNotBlank()) MenuLine(Icons.Rounded.ContentCopy, "Kopyala") { c.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("mesaj", m.text)); actions = null }
+                if (m.text.isNotBlank() && m.kind != "call") MenuLine(Icons.Rounded.ContentCopy, "Kopyala") { c.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("mesaj", m.text)); actions = null }
                 if (m.kind == "text" || m.path.isNotEmpty()) MenuLine(Icons.Rounded.Shortcut, "İlet") { forward = m; actions = null }
                 if (m.kind == "img" && m.path.isNotEmpty()) MenuLine(Icons.Rounded.Download, "Galeriye kaydet") { val ok = Media.saveImage(c, m.path); if (ok) toast(c, "Galeriye kaydedildi") else Media.shareFile(c, m); actions = null }
                 if (m.kind == "file" && m.path.isNotEmpty()) MenuLine(Icons.Rounded.Share, "Başka uygulamayla paylaş") { Media.shareFile(c, m); actions = null }
                 MenuLine(if (m.starred) Icons.Rounded.StarOutline else Icons.Rounded.Star, if (m.starred) "Yıldızı kaldır" else "Yıldızla") { Engine.star(m); actions = null }
                 r?.let { rr -> MenuLine(Icons.Rounded.PushPin, if (rr.pin == m.id) "Sabitlemeyi kaldır" else "Üste sabitle") { Engine.pin(rr, if (rr.pin == m.id) "" else m.id); actions = null } }
                 if (m.mine && m.kind == "text") MenuLine(Icons.Rounded.Edit, "Düzenle") { editing = m; reply = null; field = TextFieldValue(m.text, TextRange(m.text.length)); actions = null }
-                if (m.mine) MenuLine(Icons.Rounded.Info, "Kimler gördü?") { info = m; actions = null }
+                if (m.mine && m.kind != "call") MenuLine(Icons.Rounded.Info, "Kimler gördü?") { info = m; actions = null }
                 if (m.mine) MenuLine(Icons.Rounded.DeleteForever, "Herkesten sil", danger = true) { Engine.deleteForAll(m); actions = null }
             }
             MenuLine(Icons.Rounded.Delete, "Benden sil", danger = true) { Engine.deleteForMe(m); actions = null }
@@ -355,7 +357,7 @@ private fun sendDoc(c: Context, room: String, u: Uri, err: (String) -> Unit) = E
         style = MaterialTheme.typography.labelMedium, color = if (strong) MaterialTheme.colorScheme.primary else LocalLook.current.dim)
 }
 
-@Composable private fun MessageRow(m: Msg, roomKind: String, marks: Pair<Long, Long>, flash: Boolean, onLong: () -> Unit, onReply: () -> Unit, onFace: () -> Unit, onJump: (String) -> Unit) {
+@Composable private fun MessageRow(m: Msg, roomKind: String, marks: Pair<Long, Long>, flash: Boolean, onLong: () -> Unit, onReply: () -> Unit, onFace: () -> Unit, onJump: (String) -> Unit, onCall: () -> Unit) {
     val look = LocalLook.current; val c = LocalContext.current; val hap = LocalHapticFeedback.current; val scope = rememberCoroutineScope()
     val links = LocalUriHandler.current; val down = remember { longArrayOf(0L) }; val long by rememberUpdatedState(onLong)
     val dx = remember { Animatable(0f) }; val lim = with(LocalDensity.current) { 64.dp.toPx() }
@@ -375,6 +377,7 @@ private fun sendDoc(c: Context, room: String, u: Uri, err: (String) -> Unit) = E
                 val bg = when { big -> Modifier; m.mine && !m.deleted -> Modifier.background(look.mine); m.deleted -> Modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh); else -> Modifier.background(look.other) }
                 Column(Modifier.clip(shape).then(bg).pointerInput(Unit) { awaitPointerEventScope { while (true) if (awaitPointerEvent(PointerEventPass.Initial).type == PointerEventType.Press) down[0] = android.os.SystemClock.uptimeMillis() } }.combinedClickable(onLongClick = { hap.performHapticFeedback(HapticFeedbackType.LongPress); onLong() }, onDoubleClick = { if (!m.deleted) Engine.react(m, "❤️") }) {
                     when (m.kind) { "img" -> if (m.path.isNotEmpty()) Nav.go(Screen.Photo(m.id)) else Engine.load(m)
+                        "call" -> onCall()
                         "file" -> if (m.path.isEmpty()) Engine.load(m) else if (!Media.openFile(c, m)) toast(c, "Bu dosyayı açacak uygulama yok")
                         else -> if (m.status == St.FAILED) Engine.retry(m) }
                 }.width(IntrinsicSize.Max).widthIn(min = 76.dp)) {
@@ -396,14 +399,19 @@ private fun sendDoc(c: Context, room: String, u: Uri, err: (String) -> Unit) = E
                         m.kind == "file" -> FileBody(m, fg, dim)
                         m.kind == "poll" -> PollBody(m, fg, dim)
                         m.kind == "nudge" -> Row(Modifier.padding(14.dp, 10.dp, 14.dp, 0.dp), verticalAlignment = Alignment.CenterVertically) { Text("🎺", fontSize = 30.sp); Text("Trompet çaldı!", Modifier.padding(start = 8.dp), style = MaterialTheme.typography.titleMedium, color = fg) }
+                        m.kind == "call" -> Row(Modifier.padding(10.dp, 10.dp, 16.dp, 0.dp), verticalAlignment = Alignment.CenterVertically) {
+                            val lost = !m.mine && m.text.startsWith("Cevapsız")
+                            Box(Modifier.size(42.dp).clip(CircleShape).background(fg.copy(alpha = .12f)), Alignment.Center) { Icon(if (lost) Icons.Rounded.PhoneMissed else Icons.Rounded.Call, null, tint = if (lost) MaterialTheme.colorScheme.error else fg) }
+                            Column(Modifier.padding(start = 11.dp)) { Text(m.text, style = MaterialTheme.typography.titleSmall, color = fg); Text("Aramak için dokun", style = MaterialTheme.typography.bodySmall, color = dim) }
+                        }
                         big -> Text(m.text.trim(), Modifier.padding(6.dp, 2.dp), fontSize = 46.sp, lineHeight = 56.sp)
                     }
-                    if (!m.deleted && !big && m.text.isNotBlank() && m.kind != "poll") Text(remember(m.text) { richText(m.text) { u -> if (android.os.SystemClock.uptimeMillis() - down[0] < 400) try { links.openUri(u) } catch (e: Exception) { } else long() } }, Modifier.padding(13.dp, 8.dp, 13.dp, 0.dp), color = fg, fontSize = size.sp, lineHeight = (size * 1.35f).sp)
+                    if (!m.deleted && !big && m.text.isNotBlank() && m.kind != "poll" && m.kind != "call") Text(remember(m.text) { richText(m.text) { u -> if (android.os.SystemClock.uptimeMillis() - down[0] < 400) try { links.openUri(u) } catch (e: Exception) { } else long() } }, Modifier.padding(13.dp, 8.dp, 13.dp, 0.dp), color = fg, fontSize = size.sp, lineHeight = (size * 1.35f).sp)
                     Row(Modifier.align(Alignment.End).padding(12.dp, 1.dp, 11.dp, 7.dp), verticalAlignment = Alignment.CenterVertically) {
                         val d2 = if (big) look.dim else dim
                         if (m.starred) Icon(Icons.Rounded.Star, "Yıldızlı", Modifier.padding(end = 3.dp).size(12.dp), tint = d2)
                         Text((if (m.edited && !m.deleted) "düzenlendi " else "") + hhmm(m.ts), fontSize = 11.sp, lineHeight = 13.sp, color = d2)
-                        if (m.mine && !m.deleted) {
+                        if (m.mine && !m.deleted && m.kind != "call") {
                             val (ic, desc) = when { m.status == St.FAILED -> Icons.Rounded.ErrorOutline to "Gönderilemedi"; m.status != St.SENT -> Icons.Rounded.Schedule to "Bekliyor"
                                 marks.first >= m.ts -> Icons.Rounded.DoneAll to (if (marks.second >= m.ts) "Okundu" else "Ulaştı"); else -> Icons.Rounded.Done to "Gönderildi" }
                             Icon(ic, desc, Modifier.padding(start = 4.dp).size(16.dp), tint = if (m.status == St.SENT && marks.second >= m.ts) (if (big) Color(0xFF3B7DE0) else Color(0xFF0B4FBF)) else d2)

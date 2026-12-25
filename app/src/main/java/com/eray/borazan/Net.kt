@@ -191,6 +191,7 @@ object Net {
         c.setCallback(object : MqttCallback {
             override fun connectionLost(cause: Throwable?) { publishState(); signal(mqLock) { mqReset = true } }
             override fun messageArrived(topic: String, m: MqttMessage) {
+                if (topic.endsWith("/a")) { try { Calls.relayIn(topic.removePrefix(PREFIX).substringBefore('/'), m.payload) } catch (e: Throwable) { }; return }
                 hold(15_000)
                 try { Engine.incoming(topic.removePrefix(PREFIX).substringBefore('/'), String(m.payload)) } catch (e: Throwable) { Log.w(Engine.TAG, "mqtt mesaj", e) }
             }
@@ -203,9 +204,15 @@ object Net {
     }
 
     private fun subscribe(c: MqttAsyncClient) {
-        val t = Engine.db.rooms().flatMap { listOf(PREFIX + it.topic + "/m" to 1, PREFIX + it.topic + "/e" to 0) }
+        val t = Engine.db.rooms().flatMap { listOf(PREFIX + it.topic + "/m" to 1, PREFIX + it.topic + "/e" to 0) } + listOfNotNull(callTopic?.let { it to 0 })
         t.chunked(8).forEach { p -> c.subscribe(p.map { it.first }.toTypedArray(), p.map { it.second }.toIntArray()).waitForCompletion(15_000) }
     }
+
+    // Yedek arama hattı
+    @Volatile private var callTopic: String? = null
+    fun audioOn(r: Room) { val t = PREFIX + r.topic + "/a"; callTopic = t; io { mq?.takeIf { it.isConnected }?.subscribe(t, 0) } }
+    fun audioOff(r: Room) { callTopic = null; io { mq?.takeIf { it.isConnected }?.unsubscribe(PREFIX + r.topic + "/a") } }
+    fun audio(r: Room, d: ByteArray) { val c = mq ?: return; try { if (c.isConnected) c.publish(PREFIX + r.topic + "/a", d, 0, false) } catch (e: Exception) { } }
 
     fun live(r: Room, data: String, sure: Boolean) {
         val c = mq ?: return
