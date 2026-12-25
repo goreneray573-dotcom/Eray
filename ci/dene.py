@@ -72,7 +72,12 @@ def main():
     d(description='Yeni oda').click(); d(text='Koda katıl').click(); d(className='android.widget.EditText').click()
     d.send_keys(f'Borazan\'da “Hafta Sonu” odama katıl! Kod: {code}'); time.sleep(1); shot('koda_katil')
     if not d(text='Odaya gir').exists: d.press('back')
-    d(text='Odaya gir').click(); ok('odaya girildi', see(d, 'Hafta Sonu'))
+    d(text='Odaya gir').click()
+    for _ in range(4):
+        time.sleep(3)
+        if not d(text='Odaya gir').exists: break
+        d(text='Odaya gir').click()
+    ok('odaya girildi', see(d, 'Hafta Sonu'))
     ok('katıldı haberi karşıya gitti', p.wait(lambda j: j['t'] == 'hi', 60))
 
     p.text(T, 'merhaba'); see(d, 'merhaba'); d(className='android.widget.EditText').click(); d.send_keys('selam'); d(description='Gönder').click(); time.sleep(3)

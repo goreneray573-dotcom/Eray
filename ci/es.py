@@ -24,7 +24,7 @@ class Peer:
         def run():
             while True:
                 try:
-                    for l in requests.get(f'https://ntfy.sh/{t}/json', stream=True, timeout=90).iter_lines():
+                    for l in requests.get(f'https://ntfy.sh/{t}/json', stream=True, timeout=90).iter_lines(chunk_size=1):
                         j = json.loads(l)
                         if j['event'] == 'message': self.recv(t, j['message'], 'ntfy')
                 except Exception as e: print('ntfy dinleme', type(e).__name__); time.sleep(2)
