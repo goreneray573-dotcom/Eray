@@ -76,9 +76,10 @@ class MainActivity : ComponentActivity() {
         if (b == null) take(intent)
         setContent {
             val dark = isDark()
-            LaunchedEffect(dark) {
-                val s = if (dark) SystemBarStyle.dark(0) else SystemBarStyle.light(0, 0)
-                enableEdgeToEdge(s, s)
+            val onCall = Calls.state.collectAsState().value.let { it != null && it.ph != Ph.ENDED }
+            LaunchedEffect(dark, onCall) {
+                val s = if (dark || onCall) SystemBarStyle.dark(0) else SystemBarStyle.light(0, 0)
+                enableEdgeToEdge(s, if (dark) SystemBarStyle.dark(0) else SystemBarStyle.light(0, 0))
             }
             BorazanTheme {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
