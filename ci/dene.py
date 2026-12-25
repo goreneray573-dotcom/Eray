@@ -62,6 +62,8 @@ def main():
     if not d(text='Devam et').exists: d.swipe_ext('up')
     d(text='Devam et').click(); ok('izin ekranı', see(d, 'Trompet hiç susmasın')); time.sleep(1); shot('izin')
     sh(f'pm grant {PKG} android.permission.POST_NOTIFICATIONS'); sh(f'pm grant {PKG} android.permission.RECORD_AUDIO'); sh(f'dumpsys deviceidle whitelist +{PKG}')
+    time.sleep(3)
+    if not d(textContains='Trompeti dene').exists: shot('neden'); d.press('back') if d(resourceId='com.android.permissioncontroller:id/grant_dialog').exists else d.app_start(PKG); time.sleep(3)
     h = horns(); d(textContains='Trompeti dene').click(); ok('trompet denemesi', wait_horn(h, 10)); time.sleep(3)
     if not d(text='Sohbete başla').exists: d.swipe_ext('up')
     d(text='Sohbete başla').click(); ok('ana ekran', see(d, 'Meydan')); time.sleep(2); shot('ana_bos')
