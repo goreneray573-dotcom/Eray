@@ -30,8 +30,8 @@ import java.util.concurrent.TimeUnit
  */
 object Net {
     private const val NTFY = "https://ntfy.sh"
-    /** Sırayla denenir; ilki çalışmazsa (ör. 8883 kapalı ağ) sonrakine geçilir. */
-    private val BROKERS = listOf("ssl://broker.emqx.io:8883", "wss://broker.emqx.io:8084/mqtt", "ssl://broker.hivemq.com:8883")
+    /** Aynı sunucunun iki kapısı: 8883 kapalı ağlarda 8084. Herkes aynı sunucuda kalmalı; başka sunucu eklenirse taraflar birbirini duymaz. */
+    private val BROKERS = listOf("ssl://broker.emqx.io:8883", "wss://broker.emqx.io:8084/mqtt")
     @Volatile private var brokerIx = 0
     val broker get() = BROKERS[brokerIx].substringAfter("//").substringBefore("/")
     val mqUp get() = mq?.isConnected == true
@@ -69,7 +69,7 @@ object Net {
         c.getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
                 val changed = net != null && net != network
-                net = network
+                net = network; brokerIx = 0
                 if (changed) reconnect() else { signal(ntLock) { ntReset = true }; signal(mqLock) { mqReset = true } }
                 kick()
             }
