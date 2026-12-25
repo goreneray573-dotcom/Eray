@@ -62,4 +62,4 @@ jobs:
       - run: |
           gh release view borazan-son >/dev/null 2>&1 || gh release create borazan-son --target "$GITHUB_SHA" --latest=false --title "Borazan" --notes "Trompetli sohbet uygulaması. Borazan.apk dosyasını indirip kur."
           gh release upload borazan-son Borazan.apk --clobber
-          gh release edit borazan-son --latest=false --title "Borazan 1.0.${{ github.run_number }}"
+          gh release edit borazan-son --latest=false --title "Borazan 1.1.${{ github.run_number }}"
