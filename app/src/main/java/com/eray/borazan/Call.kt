@@ -119,7 +119,7 @@ object Calls {
         upd { it.copy(ph = Ph.CONNECTING) }
         enterAudio(); CallService.start(app)
         say(c, "acc", true)
-        later(15_000) { toRelay(true) }
+        later(9_000) { toRelay(true) }
     }
 
     fun hangup() = h.post {
@@ -163,7 +163,7 @@ object Calls {
             gen++; tone(false); Engine.callText(cur.id, "Sesli arama")
             Engine.callRow(room, id, room.peer, "Sesli arama", true)
             state.value = cur.copy(id = id, out = false, ph = Ph.CONNECTING)
-            say(state.value!!, "acc", true); later(15_000) { toRelay(true) }
+            say(state.value!!, "acc", true); later(9_000) { toRelay(true) }
             return
         }
         val ghost = CallUi(id, room, from.name, from.avatar, from.color, false, Ph.INCOMING)
@@ -193,7 +193,7 @@ object Calls {
             "acc" -> if (c.out && c.ph in setOf(Ph.DIALING, Ph.RINGING)) {
                 gen++; tone(false); upd { it.copy(ph = Ph.CONNECTING) }
                 peer(); offer()
-                later(12_000) { toRelay(true) }
+                later(7_000) { toRelay(true) }
             }
             "dec" -> if (c.out) finish("Reddedildi", "Reddedildi", false)
             "busy" -> if (c.out) finish("Meşgul", "Meşgul", false)
@@ -261,25 +261,25 @@ object Calls {
     private var shipKind = ""
     private fun offer() { pc?.createOffer(Sdp({}, { d -> guard { local(d, "offer") } }), MediaConstraints()) }
 
-    /** Adresler toplanınca (en çok 1,5 sn) tek mesajla yollar; cevap gelmezse yineler. */
+    /** Adresler toplanınca (en çok 0,6 sn) tek mesajla yollar; cevap gelmezse yineler. */
     private fun local(d: SessionDescription, kind: String) {
         shipKind = kind
         pc?.setLocalDescription(Sdp({}), d)
-        later(1500) { ship() }
+        later(600) { ship() }
     }
     private fun ship() {
         val c = state.value ?: return; val d = pc?.localDescription ?: return
         if (sentSdp != null || shipKind.isEmpty()) return
         val kind = shipKind
         sentSdp = jo("z" to pack(d.description)); trace("adres: " + listOf("host", "srflx").joinToString { k -> k + "=" + Regex("typ $k").findAll(d.description).count() }); say(c, kind, more = JSONObject(sentSdp.toString()))
-        if (kind == "offer") later(3500) { if (!remoteSet && relay == null) say(c, kind, more = JSONObject(sentSdp.toString())) }
+        if (kind == "offer") later(2500) { if (!remoteSet && relay == null) say(c, kind, more = JSONObject(sentSdp.toString())) }
     }
 
     private fun ice(s: PeerConnection.IceConnectionState) = guard {
         trace("doğrudan hat: $s")
         when (s) {
             PeerConnection.IceConnectionState.CONNECTED, PeerConnection.IceConnectionState.COMPLETED -> { weak = false; active() }
-            PeerConnection.IceConnectionState.DISCONNECTED -> { weak = true; later(4000) { if (weak) toRelay(true) } }
+            PeerConnection.IceConnectionState.DISCONNECTED -> { weak = true; later(2500) { if (weak) toRelay(true) } }
             PeerConnection.IceConnectionState.FAILED -> toRelay(true)
             else -> {}
         }

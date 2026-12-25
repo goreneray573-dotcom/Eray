@@ -36,6 +36,7 @@ def aramalar(d, p, D, S):
     p.call(D, cid, 'ringing'); ok('çalıyor yazısı', see(d, 'Çalıyor', 15)); shot('arama_giden'); p.call(D, cid, 'acc'); o = sig(cid, 'offer', 25); ok('bağlantı teklifi', o)
     hat = Hat(); p.call(D, cid, 'answer', sdp=hat.reply(o['p']['sdp'])); ok('görüşme bağlandı', see(d, '0:0', 20)); time.sleep(5)
     print('karşıya gelen ses karesi:', hat.n); ok('ses karşıya gidiyor', hat.n > 100); x = log('alınan paket'); print(x); ok('ses telefona geliyor', int((re.findall(r'paket: (\d+)', x) or [0])[-1]) > 50)
+    print('SÜRE2', '\n'.join(x for x in sh('logcat -d -s Borazan').split('\n') if any(k in x for k in ('← acc','→ offer','← answer','adres','bağlandı, yedek'))))
     ok('görüşme servisi', 'CallService' in sh(f'dumpsys activity services {PKG}')); d(description='Sessiz').click(); time.sleep(.5); d(description='Hoparlör').click(); time.sleep(1); shot('gorusme')
     d(description='Küçült').click(); ok('küçültme şeridi', see(d, 'Aramaya dön', 10)); time.sleep(1); shot('serit'); d(text='Aramaya dön').click(); time.sleep(1.5)
     d(description='Kapat').click(); ok('kapatma karşıya gitti', sig(cid, 'end')); ok('arama kaydı', see(d, 'Sesli arama · 0:', 15)); hat.close(); time.sleep(3)
