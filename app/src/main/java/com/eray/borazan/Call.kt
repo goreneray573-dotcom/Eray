@@ -203,13 +203,15 @@ object Calls {
                 if (remoteSet) { sentSdp?.let { say(c, "answer", more = JSONObject(it.toString())) }; return }
                 peer(); remoteSet = true
                 pc?.setRemoteDescription(Sdp({ guard {
+                    remoteReady()
                     pc?.createAnswer(Sdp({}, { d -> guard { local(d, "answer") } }), MediaConstraints())
                 } }), SessionDescription(SessionDescription.Type.OFFER, unpack(p)))
             }
             "answer" -> if (c.out && !remoteSet && relay == null && pc != null) {
                 remoteSet = true
-                pc?.setRemoteDescription(Sdp({}), SessionDescription(SessionDescription.Type.ANSWER, unpack(p)))
+                pc?.setRemoteDescription(Sdp({ guard { remoteReady() } }), SessionDescription(SessionDescription.Type.ANSWER, unpack(p)))
             }
+            "ice" -> { val k = IceCandidate(p.str("m"), p.optInt("l"), p.str("s")); if (remoteOk) pc?.addIceCandidate(k) else early.add(k) }
             "relay" -> toRelay(false)
         }
     }
@@ -232,13 +234,15 @@ object Calls {
         }
         val ice = listOf("stun:stun.l.google.com:19302", "stun:stun.cloudflare.com:3478").map { PeerConnection.IceServer.builder(it).createIceServer() }
         val cfg = PeerConnection.RTCConfiguration(ice).apply { sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN; bundlePolicy = PeerConnection.BundlePolicy.MAXBUNDLE }
-        remoteSet = false; sentSdp = null
+        remoteSet = false; sentSdp = null; found.clear(); remoteOk = false
         pc = f.createPeerConnection(cfg, object : PeerConnection.Observer {
             override fun onIceConnectionChange(s: PeerConnection.IceConnectionState) { ice(s) }
             override fun onSignalingChange(s: PeerConnection.SignalingState?) {}
             override fun onIceConnectionReceivingChange(b: Boolean) {}
-            override fun onIceGatheringChange(s: PeerConnection.IceGatheringState?) { if (s == PeerConnection.IceGatheringState.COMPLETE) guard { ship() } }
-            override fun onIceCandidate(c: IceCandidate?) {}
+            override fun onIceGatheringChange(s: PeerConnection.IceGatheringState?) { if (s == PeerConnection.IceGatheringState.COMPLETE) guard { if (found.isNotEmpty()) ship() } }
+            override fun onIceCandidate(c: IceCandidate?) { if (c != null) guard { trace("adres bulundu: " + c.sdp.substringAfter(" typ ").substringBefore(' ')); found.add("a=" + c.sdp)
+                if (sentSdp != null) state.value?.let { say(it, "ice", more = jo("m" to c.sdpMid, "l" to c.sdpMLineIndex, "s" to c.sdp)) } // geç bulunan adres
+            } }
             override fun onIceCandidatesRemoved(c: Array<out IceCandidate>?) {}
             override fun onAddStream(s: MediaStream?) {}
             override fun onRemoveStream(s: MediaStream?) {}
@@ -258,6 +262,10 @@ object Calls {
     private fun unpack(p: JSONObject): String = if (p.has("sdp")) p.str("sdp") else
         String(java.util.zip.InflaterInputStream(Crypto.unb64(p.str("z")).inputStream()).use { i -> val b = ByteArray(65536); var n = 0; while (n < b.size) { val k = i.read(b, n, b.size - n); if (k < 0) break; n += k }; b.copyOf(n) })
 
+    private val found = ArrayList<String>()
+    private val early = ArrayList<IceCandidate>()
+    private var remoteOk = false
+    private fun remoteReady() { remoteOk = true; early.forEach { pc?.addIceCandidate(it) }; early.clear() }
     private var shipKind = ""
     private fun offer() { pc?.createOffer(Sdp({}, { d -> guard { local(d, "offer") } }), MediaConstraints()) }
 
@@ -265,13 +273,19 @@ object Calls {
     private fun local(d: SessionDescription, kind: String) {
         shipKind = kind
         pc?.setLocalDescription(Sdp({}), d)
-        later(600) { ship() }
+        later(600) { if (found.isNotEmpty()) ship() }; later(2200) { ship() }
+    }
+    /** localDescription bazı sürümlerde toplanan adresleri içermez; eksikleri kendimiz ekleriz. */
+    private fun withCandidates(sdp: String): String {
+        val extra = found.distinct().filter { it !in sdp }
+        return if (extra.isEmpty()) sdp else sdp.trimEnd() + "\r\n" + extra.joinToString("") { it + "\r\n" }
     }
     private fun ship() {
         val c = state.value ?: return; val d = pc?.localDescription ?: return
         if (sentSdp != null || shipKind.isEmpty()) return
         val kind = shipKind
-        sentSdp = jo("z" to pack(d.description)); trace("adres: " + listOf("host", "srflx").joinToString { k -> k + "=" + Regex("typ $k").findAll(d.description).count() }); say(c, kind, more = JSONObject(sentSdp.toString()))
+        val sdp = withCandidates(d.description)
+        sentSdp = jo("z" to pack(sdp)); trace("adres: " + listOf("host", "srflx").joinToString { k -> k + "=" + Regex("typ $k").findAll(sdp).count() }); say(c, kind, more = JSONObject(sentSdp.toString()))
         if (kind == "offer") later(2500) { if (!remoteSet && relay == null) say(c, kind, more = JSONObject(sentSdp.toString())) }
     }
 
@@ -301,6 +315,7 @@ object Calls {
         try { track?.dispose() } catch (e: Exception) { }; track = null
         try { src?.dispose() } catch (e: Exception) { }; src = null
         try { factory?.dispose() } catch (e: Exception) { }; factory = null
+        found.clear(); early.clear(); remoteOk = false
         remoteSet = false; sentSdp = null; shipKind = ""; weak = false
     }
 

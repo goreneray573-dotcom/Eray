@@ -33,10 +33,10 @@ def aramalar(d, p, D, S):
         l = [x for x in sh('logcat -d -s Borazan').split('\n') if any(k in x for k in t)]; return l[-1] if l else ''
     # 1) Giden arama, doğrudan bağlantı
     d(description='Sesli ara').click(); r = sig(None, 'ring'); ok('giden arama karşıya ulaştı', r); cid = r['p']['c']
-    p.call(D, cid, 'ringing'); ok('çalıyor yazısı', see(d, 'Çalıyor', 15)); shot('arama_giden'); p.call(D, cid, 'acc'); o = sig(cid, 'offer', 25); ok('bağlantı teklifi', o)
+    p.call(D, cid, 'ringing'); ok('çalıyor yazısı', see(d, 'Çalıyor', 15)); shot('arama_giden'); p.call(D, cid, 'acc'); o = sig(cid, 'offer', 25); ok('bağlantı teklifi', o); sd = o['p']['sdp']; print('TEKLİF ADRESLERİ', re.findall(r'a=candidate.*', sd)); ok('teklifte telefonun adresi var', 'typ host' in sd); ok('teklifte dış adres var', 'typ srflx' in sd)
     hat = Hat(); p.call(D, cid, 'answer', sdp=hat.reply(o['p']['sdp'])); ok('görüşme bağlandı', see(d, '0:0', 20)); time.sleep(5)
     print('karşıya gelen ses karesi:', hat.n); ok('ses karşıya gidiyor', hat.n > 100); x = log('alınan paket'); print(x); ok('ses telefona geliyor', int((re.findall(r'paket: (\d+)', x) or [0])[-1]) > 50)
-    print('SÜRE2', '\n'.join(x for x in sh('logcat -d -s Borazan').split('\n') if any(k in x for k in ('← acc','→ offer','← answer','adres','bağlandı, yedek'))))
+    print('SÜRE2', '\n'.join(x for x in sh('logcat -d -s Borazan').split('\n') if any(k in x for k in ('← acc','→ offer','← answer','adres', 'doğrudan','bağlandı, yedek'))))
     ok('görüşme servisi', 'CallService' in sh(f'dumpsys activity services {PKG}')); d(description='Sessiz').click(); time.sleep(.5); d(description='Hoparlör').click(); time.sleep(1); shot('gorusme')
     d(description='Küçült').click(); ok('küçültme şeridi', see(d, 'Aramaya dön', 10)); time.sleep(1); shot('serit'); d(text='Aramaya dön').click(); time.sleep(1.5)
     d(description='Kapat').click(); ok('kapatma karşıya gitti', sig(cid, 'end')); ok('arama kaydı', see(d, 'Sesli arama · 0:', 15)); hat.close(); time.sleep(3)
@@ -44,7 +44,7 @@ def aramalar(d, p, D, S):
     # 2) Gelen arama: ekran kapalı, uygulama arkada
     d.press('home'); d.screen_off(); time.sleep(4); h = horns(); cid = os.urandom(8).hex(); p.call(D, cid, 'ring'); ok('ekran kapalıyken arama çalıyor', wait_horn(h, 30)); ok('çalıyor bilgisi', sig(cid, 'ringing'))
     ok('arama ekranı kendiliğinden açıldı', see(d, 'Seni arıyor', 15)); ok('ekran yandı', 'mWakefulness=Awake' in sh('dumpsys power')); time.sleep(6); ok('trompet cevaplanana dek çalıyor', 'geri verildi' not in log('TROMPET', 'geri verildi')); shot('arama_gelen')
-    d(description='Cevapla').click(); ok('cevap karşıya gitti', sig(cid, 'acc')); hat = Hat(); p.call(D, cid, 'offer', sdp=hat.offer()); w = sig(cid, 'answer', 25); ok('bağlantı cevabı', w); hat.answer(w['p']['sdp'])
+    d(description='Cevapla').click(); ok('cevap karşıya gitti', sig(cid, 'acc')); hat = Hat(); p.call(D, cid, 'offer', sdp=hat.offer()); w = sig(cid, 'answer', 25); ok('bağlantı cevabı', w); ok('cevapta telefonun adresi var', 'typ host' in w['p']['sdp']); hat.answer(w['p']['sdp'])
     ok('gelen görüşme bağlandı', see(d, '0:0', 20)); time.sleep(4); ok('gelen görüşmede ses', hat.n > 80 and 'paket' in log('alınan paket')); print('kare:', hat.n); p.call(D, cid, 'end'); ok('karşı kapatınca bitti', see(d, 'Görüşme bitti', 10)); hat.close(); time.sleep(3)
     # 3) Doğrudan bağlantı kurulamıyor: yedek hat
     d.screen_on(); d.unlock(); d.app_start(PKG); time.sleep(2); d(description='Sesli ara').click(); time.sleep(3); r = [j for j in p.got if j['t'] == 'call' and j['p']['a'] == 'ring'][-1]; cid = r['p']['c']
