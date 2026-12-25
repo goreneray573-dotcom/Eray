@@ -88,7 +88,7 @@ object Calls {
 
     private fun upd(f: (CallUi) -> CallUi) { state.value = state.value?.let(f); CallService.refresh() }
     private fun later(ms: Long, b: () -> Unit) { val g = gen; h.postDelayed({ if (g == gen) b() }, ms) }
-    private fun guard(b: () -> Unit) { val g = gen; h.post { if (g == gen) try { b() } catch (e: Exception) { { Log.w(Engine.TAG, "arama", e); trace("hata: $e") } } } }
+    private fun guard(b: () -> Unit) { val g = gen; h.post { if (g == gen) try { b() } catch (e: Exception) { Log.w(Engine.TAG, "arama", e); trace("hata: $e") } } }
     private fun say(c: CallUi, a: String, sure: Boolean = false, more: JSONObject = JSONObject()) {
         trace("→ $a")
         Engine.callSignal(c.room, more.put("c", c.id).put("a", a), sure)
