@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/root" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/widget_bg" android:gravity="center_vertical" android:orientation="horizontal" android:padding="12dp">
+    <ImageView android:id="@+id/tile" android:layout_width="96dp" android:layout_height="96dp" android:contentDescription="Bugünün çinisi" android:scaleType="fitCenter" />
+    <LinearLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_marginStart="14dp" android:layout_weight="1" android:orientation="vertical">
+        <TextView android:id="@+id/head" android:layout_width="match_parent" android:layout_height="wrap_content" android:fontFamily="sans-serif-medium" android:text="Bugünün çinisi" android:textColor="@color/wink" android:textSize="16sp" />
+        <LinearLayout android:id="@+id/r0" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:gravity="center_vertical" android:orientation="horizontal" android:visibility="gone">
+            <ImageView android:id="@+id/t0" android:layout_width="22dp" android:layout_height="22dp" android:contentDescription="Tamamla" />
+            <TextView android:id="@+id/x0" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginStart="8dp" android:ellipsize="end" android:maxLines="1" android:textColor="@color/wink" android:textSize="14sp" />
+        </LinearLayout>
+        <LinearLayout android:id="@+id/r1" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:gravity="center_vertical" android:orientation="horizontal" android:visibility="gone">
+            <ImageView android:id="@+id/t1" android:layout_width="22dp" android:layout_height="22dp" android:contentDescription="Tamamla" />
+            <TextView android:id="@+id/x1" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginStart="8dp" android:ellipsize="end" android:maxLines="1" android:textColor="@color/wink" android:textSize="14sp" />
+        </LinearLayout>
+        <LinearLayout android:id="@+id/r2" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:gravity="center_vertical" android:orientation="horizontal" android:visibility="gone">
+            <ImageView android:id="@+id/t2" android:layout_width="22dp" android:layout_height="22dp" android:contentDescription="Tamamla" />
+            <TextView android:id="@+id/x2" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginStart="8dp" android:ellipsize="end" android:maxLines="1" android:textColor="@color/wink" android:textSize="14sp" />
+        </LinearLayout>
+        <TextView android:id="@+id/none" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:text="Sıradaki görevlerin burada görünür." android:textColor="@color/wink" android:textSize="14sp" />
+    </LinearLayout>
+</LinearLayout>

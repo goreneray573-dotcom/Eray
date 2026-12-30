@@ -1,0 +1,25 @@
+plugins { id 'com.android.application' }
+def runNo = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInteger()
+android {
+    namespace 'com.eray.mucize'
+    compileSdk 35
+    defaultConfig {
+        applicationId "com.eray.mucize"
+        minSdk 26
+        targetSdk 34
+        versionCode runNo
+        versionName "1." + runNo
+    }
+    signingConfigs {
+        sabit { // aynı anahtar: yeni sürüm eskisinin üstüne kurulur, veriler kalır
+            storeFile rootProject.file('keystore/mucize.keystore')
+            storePassword 'android'
+            keyAlias 'mucize'
+            keyPassword 'android'
+        }
+    }
+    buildTypes { release { minifyEnabled false; signingConfig signingConfigs.sabit } }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    buildFeatures { buildConfig true }
+    lint { abortOnError false; checkReleaseBuilds false }
+}
