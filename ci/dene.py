@@ -23,10 +23,9 @@ def hidekb():
     if 'mInputShown=true' in sh('shell','dumpsys input_method'): d.press('back'); time.sleep(1)
 def closefull():
     for _ in range(12):
-        time.sleep(1.2); hit=False
-        for t in ('Duvarıma ekle','Devam','Ne güzel','Teşekkürler'):
-            if d(text=t).exists: d(text=t).click(); hit=True; break
-        if not hit: return
+        e=d(textMatches='Duvarıma ekle|Devam|Ne güzel|Teşekkürler')
+        if not e.wait(timeout=4): return
+        e.click(); time.sleep(1)
 sh('root'); time.sleep(3); sh('wait-for-device'); sh('shell','cmd alarm set-timezone Europe/Istanbul'); sh('shell','settings put global auto_time 0'); sh('shell','settings put system time_12_24 24')
 print(sh('install','-r','Mucize.apk')); d=u2.connect(); d.implicitly_wait(8)
 print(sh('shell','dumpsys package com.google.android.webview | grep versionName'))
@@ -39,7 +38,7 @@ time.sleep(1); shot('bugun'); check(len(state()['tasks'])==5,'rutin eklendi, dur
 al=state('alarm.json'); check(any(a['id']=='e' for a in al),f'{len(al)} hatırlatma kuruldu'); check('com.eray.mucize.CAL' in sh('shell','dumpsys alarm'),'sistem alarmı kurulu')
 tap('Yatağımı topla: tamamla',contains=True); time.sleep(3); shot('ilk-mucize'); s=state(); check('ilk_mucize' in s['un'],'İlk Mucize kazanıldı'); 
 tap('Paylaş'); time.sleep(3); shot('paylas'); d.press('back'); time.sleep(1); closefull(); shot('bugun-1')
-tap('Başarımlar'); shot('basarimlar'); tap('Ben'); shot('ben'); tap('Keşfet'); shot('kesfet'); tap('Bugün',contains=False)
+tap('Başarımlar'); check(d(text='Başarım duvarın').wait(timeout=8),'Başarımlar sekmesi açıldı'); shot('basarimlar'); tap('Ben'); shot('ben'); tap('Keşfet'); shot('kesfet'); tap('Bugün',contains=False)
 # yeni görev
 tap('Yeni görev'); time.sleep(1); d(className='android.widget.EditText').click(); d.send_keys('Kitap oku'); time.sleep(1); shot('yeni-gorev'); hidekb(); tap('Görevi ekle'); time.sleep(1)
 s=state(); k=[t for t in s['tasks'] if t['title']=='Kitap oku']; check(len(k)==1 and k[0]['emoji']=='📖','görev yazıldı, simgesi kendiliğinden geldi')

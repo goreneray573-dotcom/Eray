@@ -22,7 +22,7 @@ with sync_playwright() as p:
     while q.locator('.full').count(): q.click('.full [data-a=close]:not(.x)'); q.wait_for_timeout(300)
     shot(q,'bugun-1')
     q.click('.add'); q.fill('#et','Akşam 10 dakika kitap oku'); shot(q,'yeni-gorev')
-    q.click('.sheet summary'); q.click('[data-a=subAdd]'); q.fill('[data-m="ed.sub.0.t"]','Kitabı seç'); q.click('[data-a=subAdd]'); q.fill('[data-m="ed.sub.1.t"]','<b>Oku</b>'); q.click('.sheet [data-k=slot][data-v=aksam]'); q.evaluate("document.querySelector('.sheet').scrollTop=9999"); shot(q,'yeni-gorev-alt'); q.click('[data-a=saveTask]'); q.wait_for_timeout(300)
+    q.click('.sheet summary'); q.click('[data-a=subAdd]'); q.fill('[data-m="ed.sub.0.t"]','Kitabı seç'); q.click('[data-a=subAdd]'); q.fill('[data-m="ed.sub.1.t"]','<b>Oku</b>'); q.click('.sheet [data-k=slot][data-v=aksam]'); q.evaluate("document.querySelector('.sheet').scrollTop=9999"); shot(q,'yeni-gorev-alt'); q.fill('[data-m="ed.time"]','20:15'); assert q.evaluate("document.querySelector('.tm').textContent.trim()")=='20.15'; assert q.locator('[data-a=remind][aria-checked=true]').count()==1; shot(q,'yeni-gorev-saat'); q.click('[data-a=saveTask]'); q.wait_for_timeout(300)
     assert q.locator('.row',has_text='kitap oku').count()==1
     q.locator('.row',has_text='kitap oku').locator('.tx').click(); shot(q,'gorev'); q.click('[data-a=sub] >> nth=0'); q.click('[data-a=sub] >> nth=1'); q.wait_for_timeout(1200)
     assert q.locator('.row.ok',has_text='kitap oku').count()==1
