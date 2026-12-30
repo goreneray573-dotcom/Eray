@@ -18,18 +18,21 @@ def tap(t,timeout=12,contains=False,**k):
     e.click(); time.sleep(.8)
 def state(f='durum.json'): return json.loads(sh('shell',f'cat /data/data/{P}/files/{f}') or 'null')
 def check(c,m): print(('✓ ' if c else '✗ ')+m,flush=True); (c or (shot('HATA'),dump(),sys.exit(1)))
+def hidekb():
+    time.sleep(1)
+    if 'mInputShown=true' in sh('shell','dumpsys input_method'): d.press('back'); time.sleep(1)
 def closefull():
     for _ in range(12):
         time.sleep(1.2); hit=False
         for t in ('Duvarıma ekle','Devam','Ne güzel','Teşekkürler'):
             if d(text=t).exists: d(text=t).click(); hit=True; break
         if not hit: return
-sh('root'); time.sleep(3); sh('wait-for-device'); sh('shell','setprop persist.sys.timezone Europe/Istanbul'); sh('shell','settings put global auto_time 0'); sh('shell','settings put system time_12_24 24')
+sh('root'); time.sleep(3); sh('wait-for-device'); sh('shell','cmd alarm set-timezone Europe/Istanbul'); sh('shell','settings put global auto_time 0'); sh('shell','settings put system time_12_24 24')
 print(sh('install','-r','Mucize.apk')); d=u2.connect(); d.implicitly_wait(8)
 print(sh('shell','dumpsys package com.google.android.webview | grep versionName'))
 sh('shell','date 123115002026.00'); sh('logcat','-c')
 sh('shell',f'am start -W -n {P}/.MainActivity'); time.sleep(4); shot('acilis')
-tap('Başla'); shot('ad'); d(className='android.widget.EditText').click(); time.sleep(1); shot('klavye'); d.send_keys('Eray'); d.press('back'); time.sleep(1); tap('Devam')
+tap('Başla'); shot('ad'); d(className='android.widget.EditText').click(); time.sleep(1); shot('klavye'); d.send_keys('Eray'); hidekb(); tap('Devam')
 tap('Güne iyi başla',contains=True); tap('Bunlarla başla'); time.sleep(2)
 if d(textMatches='(?i)allow|izin ver').wait(timeout=6): shot('izin'); d(textMatches='(?i)allow|izin ver').click()
 time.sleep(1); shot('bugun'); check(len(state()['tasks'])==5,'rutin eklendi, durum dosyaya yazıldı')
@@ -38,7 +41,7 @@ tap('Yatağımı topla: tamamla',contains=True); time.sleep(3); shot('ilk-mucize
 tap('Paylaş'); time.sleep(3); shot('paylas'); d.press('back'); time.sleep(1); closefull(); shot('bugun-1')
 tap('Başarımlar'); shot('basarimlar'); tap('Ben'); shot('ben'); tap('Keşfet'); shot('kesfet'); tap('Bugün',contains=False)
 # yeni görev
-tap('Yeni görev'); time.sleep(1); d(className='android.widget.EditText').click(); d.send_keys('Kitap oku'); time.sleep(1); shot('yeni-gorev'); d.press('back'); time.sleep(1); tap('Görevi ekle'); time.sleep(1)
+tap('Yeni görev'); time.sleep(1); d(className='android.widget.EditText').click(); d.send_keys('Kitap oku'); time.sleep(1); shot('yeni-gorev'); hidekb(); tap('Görevi ekle'); time.sleep(1)
 s=state(); k=[t for t in s['tasks'] if t['title']=='Kitap oku']; check(len(k)==1 and k[0]['emoji']=='📖','görev yazıldı, simgesi kendiliğinden geldi')
 # saatli hatırlatma: durumu dosyadan kurup yeniden aç
 sh('shell',f'am force-stop {P}'); s['tasks'][-1].update(time='15:30',remind=True); open('d.json','w').write(json.dumps(s)); sh('push','d.json',f'/data/data/{P}/files/durum.json'); own=sh('shell',f'stat -c %U /data/data/{P}/files').strip(); sh('shell',f'chown {own}:{own} /data/data/{P}/files/durum.json; restorecon /data/data/{P}/files/durum.json')
@@ -50,7 +53,7 @@ for _ in range(20):
 check('Kitap oku' in sh('shell','dumpsys notification --noredact'),'hatırlatma saatinde bildirim geldi')
 d.open_notification(); time.sleep(2); shot('bildirim')
 b=d(textMatches='(?i)yaptım')
-if not b.exists: d(textContains='Kitap oku').click() if False else d.swipe(500,700,500,1100,.3)
+if not b.exists: d(textContains='Kitap oku').drag_to(540,1500,duration=.4); time.sleep(1); shot('bildirim-acik')
 b.click(); time.sleep(2); d.press('back'); d.press('home'); check(len(state('bekleyen.json') or [])==1,'bildirimden "Yaptım" kaydedildi')
 sh('shell',f'am start -W -n {P}/.MainActivity'); time.sleep(4); s=state(); check(s['log']['2026-12-31'].get(s['tasks'][-1]['id'],{}).get('done')==1,'uygulama açılınca işlendi'); closefull(); shot('bildirimden-sonra')
 # widget
