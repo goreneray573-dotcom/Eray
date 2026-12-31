@@ -11,6 +11,7 @@ def shot(name):
     global n; n+=1; time.sleep(1); open(f'ekran/{n:02d}-{name}.png','wb').write(subprocess.run(['adb','exec-out','screencap','-p'],capture_output=True).stdout); print('ekran',name,flush=True)
 def dump(): open('ekran/log.txt','w').write(sh('logcat','-d','-t','4000')); open('ekran/ui.xml','w').write(d.dump_hierarchy())
 def tap(t,timeout=12,contains=False,**k):
+    if d(text='Wait').exists: d(text='Wait').click(); time.sleep(1)
     e=d(textContains=t,**k) if contains else d(text=t,**k)
     if not e.wait(timeout=timeout):
         e=d(descriptionContains=t)
@@ -29,6 +30,8 @@ def closefull():
 sh('root'); time.sleep(3); sh('wait-for-device'); sh('shell','cmd alarm set-timezone Europe/Istanbul'); sh('shell','settings put global auto_time 0'); sh('shell','settings put system time_12_24 24')
 print(sh('install','-r','Mucize.apk')); d=u2.connect(); d.implicitly_wait(8)
 print(sh('shell','dumpsys package com.google.android.webview | grep versionName'))
+sh('shell','settings put global hide_error_dialogs 1'); time.sleep(20)
+if d(text='Wait').exists: d(text='Wait').click()
 sh('shell','date 123115002026.00'); sh('logcat','-c')
 sh('shell',f'am start -W -n {P}/.MainActivity'); time.sleep(4); shot('acilis')
 tap('Başla'); shot('ad'); d(className='android.widget.EditText').click(); time.sleep(1); shot('klavye'); d.send_keys('Eray'); hidekb(); tap('Devam')
