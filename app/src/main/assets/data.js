@@ -35,8 +35,16 @@
     { id: 'para', n: 'Cebini tanı', d: 'Nereye gittiğini bilmek yeter.', c: 'g', g: 'coin', t: [T('Bugünkü harcamanı yaz', '🧾', 'is', 'aksam'), T('Kumbaraya at', '💰', 'is', 'aksam', { days: [5] }), T('Kullanmadığın bir aboneliği iptal et', '✂️', 'is', 'her', { days: [1] })] }
   ];
 
+  PACKS.push(
+    { id: 'is', n: 'İş vakti', d: 'Trompet çalınca ne yapacağın belli olsun.', c: 'k', g: 'horn', t: [T('En zor işle başla', '🎯', 'is', 'sabah', { focus: 25 }), T('Öğleden sonra ikinci tur', '💼', 'is', 'ogle', { focus: 25 }), T('Yarının listesini yaz', '📝', 'is', 'aksam'), T('Masanı topla', '🧹', 'ev', 'aksam')] },
+    { id: 'sinav', n: 'Sınav kampı', d: 'Az ama her gün.', c: 'r', g: 'target', t: [T('Paragraf sorusu çöz', '📖', 'is', 'sabah', { goal: 20, unit: 'soru' }), T('Matematik sorusu çöz', '🧮', 'is', 'ogle', { goal: 20, unit: 'soru' }), T('Yanlışlarına bak', '🔍', 'ogrenme', 'aksam'), T('Konu tekrarı yap', '🧠', 'ogrenme', 'aksam', { focus: 25 }), T('Deneme çöz', '⏱️', 'is', 'sabah', { days: [6] })] },
+    { id: 'uyku', n: 'Uykunu düzelt', d: 'Sabah akşamdan başlar.', c: 'm', g: 'moon', t: [T('Öğleden sonra kahve içme', '☕', 'saglik', 'ogle'), T('Işıkları kıs', '🕯️', 'saglik', 'aksam'), T('Yarım saat önce ekranı bırak', '📵', 'zihin', 'aksam'), T('Aynı saatte kalk', '⏰', 'saglik', 'sabah')] },
+    { id: 'masa', n: 'Masa başı molası', d: 'Boynun ve gözlerin için.', c: 't', g: 'eye', t: [T('Gözlerini uzağa bakarak dinlendir', '👀', 'saglik', 'her', { goal: 4, unit: 'kez' }), T('Boynunu ve omuzlarını esnet', '🤸', 'hareket', 'ogle'), T('Dik otur', '🪑', 'saglik', 'her', { goal: 3, unit: 'kez' })] },
+    { id: 'uret', n: 'Bir şey üret', d: 'Tüketmeye ara ver.', c: 'y', g: 'brush', t: [T('On beş dakika kendi projen', '💻', 'is', 'aksam', { focus: 15 }), T('Bir fikir not et', '💡', 'ogrenme'), T('Çiz, çal ya da yaz', '🎨', 'zihin', 'aksam', { focus: 10 })] },
+    { id: 'iyilik', n: 'Küçük iyilikler', d: 'Kimse görmese de sayılır.', c: 'g', g: 'heart', t: [T('Birine yardım et', '🤝', 'sosyal'), T('Sokak hayvanlarına su koy', '🐾', 'sosyal', 'sabah'), T('Bir teşekkür mesajı yaz', '💌', 'sosyal', 'aksam', { days: [5] })] }
+  );
   const RAR = { 1: { n: 'Sıradan', xp: 20, al: 10 }, 2: { n: 'Nadir', xp: 50, al: 25 }, 3: { n: 'Destansı', xp: 120, al: 60 }, 4: { n: 'Efsanevi', xp: 300, al: 150 }, 5: { n: 'Mucizevi', xp: 800, al: 400 } };
-  const AG = [['ilk', 'İlkler'], ['seri', 'Seri'], ['tempo', 'Tempo'], ['tam', 'Tam günler'], ['toplam', 'Toplam emek'], ['vakit', 'Vakitler'], ['alan', 'Alanlar'], ['istikrar', 'Tek işte ısrar'], ['odak', 'Odak ve nefes'], ['ic', 'İç dünya'], ['ek', 'Koleksiyon'], ['gizli', 'Gizli çiniler']];
+  const AG = [['ilk', 'İlkler'], ['boru', 'Trompet'], ['seri', 'Seri'], ['tempo', 'Tempo'], ['tam', 'Tam günler'], ['toplam', 'Toplam emek'], ['vakit', 'Vakitler'], ['alan', 'Alanlar'], ['istikrar', 'Tek işte ısrar'], ['odak', 'Odak ve nefes'], ['ic', 'İç dünya'], ['ek', 'Koleksiyon'], ['gizli', 'Gizli çiniler']];
   const A = [];
   const a = (id, g, n, d, r, gl, goal, key) => A.push({ id, g, n, d, r, gl, goal, key });
   a('ilk_mucize', 'ilk', 'İlk Mucize', 'İlk görevini tamamla.', 1, 'star', 1, 'total');
@@ -86,6 +94,19 @@
   [[1, 'Sözünün Eri', 2], [5, 'Kendi Kanunun', 3], [15, 'Çıta Hep Yukarı', 4]].forEach(([n, t, r]) => a('ozel' + n, 'ek', t, n === 1 ? 'Kendi tasarladığın bir başarımı kazan.' : `Kendi tasarladığın ${n} başarımı kazan.`, r, 'gem', n, 'customDone'));
   a('odul10', 'ek', 'Hak Ettin', 'Kendine 10 ödül al.', 3, 'coin', 10, 'bought');
   [[10, 'İlk Sıra', 1], [30, 'Duvar Yükseliyor', 2], [60, 'Çinili Oda', 3], [90, 'Çinili Konak', 4], [120, 'Mucize Sarayı', 5]].forEach(([n, t, r]) => a('duvar' + n, 'ek', t, `Duvarına ${n} çini ekle.`, r, 'home', n, 'unlocked'));
+  a('boru0', 'boru', 'Borazancıbaşı', 'Trompeti kur.', 1, 'horn', 1, 'trOn');
+  [[1, 'İlk Çağrı', 1], [10, 'Hazır Ol', 2], [30, 'Boru Sesi', 2], [100, 'Mehter Adımı', 3], [300, 'Sancaktar', 4], [750, 'Başkomutan', 5]].forEach(([n, t, r]) => a('boru' + n, 'boru', t, n === 1 ? 'Trompet çaldıktan sonra 45 dakika içinde bir görev bitir.' : `Trompetten sonraki 45 dakika içinde toplam ${n} görev bitir.`, r, 'horn', n, 'tr'));
+  a('boru3', 'boru', 'Üç Çağrıya Üç Cevap', 'Bir günde trompetten sonra 3 görev bitir.', 3, 'horn', 3, 'trDay');
+  [[3, 'Sefere Çıkan', 1], [15, 'Sefer Yorgunu', 2], [50, 'Akıncı', 3], [150, 'Fatih', 5]].forEach(([n, t, r]) => a('sefer' + n, 'ek', t, `${n} haftalık sefer tamamla.`, r, 'shield', n, 'weekly'));
+  a('seferhep', 'ek', 'Üç Kale', 'Bir haftanın üç seferini de tamamla.', 2, 'shield', 1, 'weeklyFull');
+  a('seferhep10', 'ek', 'Yenilmez', '10 haftanın üç seferini de tamamla.', 4, 'shield', 10, 'weeklyFull');
+  [[1, 'İlk Temiz Gün', 1], [7, 'Bir Hafta Uzak', 2], [30, 'Zinciri Kıran', 3], [100, 'Özgür', 4], [365, 'Bambaşka Biri', 5]].forEach(([n, t, r]) => a('birak' + n, 'istikrar', t, `Bıraktığın bir şeyden ${n} gün uzak kal.`, r, 'leaf', n, 'quitBest'));
+  a('sayim', 'ilk', 'Gün Sayan', 'Bir geri sayım ekle.', 1, 'cal', 1, 'counts');
+  a('rutin5', 'ek', 'Kalıp Ustası', '5 farklı hazır rutinden görev ekle.', 2, 'brush', 5, 'packKinds');
+  a('rutin12', 'ek', 'Desen Koleksiyoncusu', '12 farklı hazır rutinden görev ekle.', 3, 'brush', 12, 'packKinds');
+  [[7, 'Yedi Gün Yetmez', 1], [30, 'Otuz Ayrı Gün', 2], [100, 'Yüz Ayrı Gün', 3], [365, 'Üç Yüz Altmış Beş Gün', 4], [730, 'İki Yıllık Emek', 5]].forEach(([n, t, r]) => a('gunsay' + n, 'toplam', t, `Toplam ${n} ayrı günde görev tamamla, arada boşluk olabilir.`, r, 'cal', n, 'days'));
+  [[10, 'Kendi Kalemin', 1], [100, 'Kendi Destanın', 3], [500, 'Kendi Efsanen', 4]].forEach(([n, t, r]) => a('kendi' + n, 'toplam', t, `Kendi yazdığın görevlerden ${n} tane tamamla.`, r, 'pen', n, 'own'));
+  [[25, 'Küçük Adımlar', 2], [100, 'Adım Adım Zirve', 3]].forEach(([n, t, r]) => a('adim' + n, 'istikrar', t, `En az 3 adımlı ${n} görev bitir.`, r, 'peak', n, 'stepped'));
   a('g_kul', 'gizli', 'Küllerinden', 'En az 7 gün ara verdikten sonra geri dön.', 2, 'flame', 1, 'comeback');
   a('g_nazar', 'gizli', 'Nazar Değmesin', 'Nazar boncuğun serini kurtarsın.', 2, 'eye', 1, 'frozen');
   a('g_1111', 'gizli', 'Dilek Tut', 'Saat tam 11.11’de bir görev tamamla.', 3, 'clock', 1, 'h1111');
@@ -115,11 +136,23 @@
     { id: 'yaz', n: 'Günlüğüne bir şey yaz', f: t => t.wrote, go: 'journal' },
     { id: 'yeni', n: 'Yeni bir görev ekle', f: t => t.added >= 1, go: 'add' }
   ];
+  // Haftanın seferleri. v(w): haftanın özeti, g(d): planlanan görev sayısına göre hedef
+  const WEEKLY = [
+    { id: 'top', n: g => `Bu hafta ${g} görev bitir`, v: w => w.total, g: d => Math.max(5, Math.round(d * .6)) },
+    { id: 'gun', n: g => `${g} ayrı gün görev bitir`, v: w => w.days, g: () => 5 },
+    { id: 'tam', n: g => `${g} günün çinisini tamamla`, v: w => w.perfect, g: () => 3 },
+    { id: 'odak', n: g => `${g} dakika odaklan`, v: w => w.focus, g: () => 60 },
+    { id: 'alan', n: g => `${g} farklı alandan görev bitir`, v: w => w.cats, g: () => 4 },
+    { id: 'yaz', n: g => `${g} gün günlüğünü doldur`, v: w => w.journal, g: () => 4 },
+    { id: 'nefes', n: g => `${g} nefes egzersizi yap`, v: w => w.breath, g: () => 4 },
+    { id: 'cok', n: g => `${g} gün en az 3 görev bitir`, v: w => w.three, g: () => 4 }
+  ];
+  const SOUNDS = [['hucum', 'Hücum'], ['kisa', 'Kısa'], ['kraliyet', 'Kraliyet'], ['zafer', 'Zafer']];
   const TITLES = [[1, 'Meraklı'], [3, 'Hevesli'], [5, 'Çırak'], [8, 'Eli yatkın'], [10, 'Kalfa'], [15, 'Kıdemli kalfa'], [20, 'Usta'], [27, 'Ustabaşı'], [35, 'Nakkaş'], [50, 'Başnakkaş'], [75, 'Mucize ustası']];
   const LINES = ['Büyük duvar da tek çiniyle başlar.', 'Bugün az olsun, ama olsun.', 'Başlamak için iyi hissetmen gerekmiyor.', 'Dün geçti. Fırça bugün senin elinde.', 'Kusursuz değil, devamlı.', 'Beş dakika da sayılır.', 'En zor yaprak ilk yapraktır.', 'Yavaş gitmek durmak değildir.', 'Kendine verdiğin söz de sözdür.', 'Bugünkü sen, yarınki sana hediye bırakıyor.', 'Küçük işler birikir.', 'Bir işi bitir, bir nefes al.', 'Zor geldiyse ikiye böl.', 'Mola da planın parçası.', 'Kimseyle yarışmıyorsun.', 'Bir tanesini şimdi yap, gerisine sonra bakarız.', 'Ara verdiysen dönmek yeter, telafi gerekmez.', 'Motivasyon gelmezse alışkanlık gelir.', 'Yapılmış, mükemmelden iyidir.', 'Bugün hangi yaprağı boyuyoruz?'];
   const ASK = ['Bugün seni ne gülümsetti?', 'Bugün neyi başardın, küçük de olsa?', 'Şu an aklını en çok ne meşgul ediyor?', 'Bugün kime teşekkür etmek isterdin?', 'Yarının bir şeyi güzel olacaksa ne olsun?', 'Bugün kendine nasıl davrandın?', 'Bugün ne öğrendin?', 'Neyi bırakmak seni hafifletirdi?', 'Son zamanlarda seni ne şaşırttı?', 'Bugünü bir renkle anlatsan hangi renk olurdu?', 'Enerjini ne artırdı, ne azalttı?', 'Bir yıl önceki sen bugünü görse ne derdi?'];
   const MOODS = [['😞', 'Kötü'], ['😕', 'Keyifsiz'], ['😐', 'İdare eder'], ['🙂', 'İyi'], ['😄', 'Harika']];
   const SHOP = [['🍫', 'Sevdiğin tatlı', 80], ['📺', 'Bir bölüm dizi', 60], ['☕', 'Dışarıda bir kahve', 120], ['🎮', 'Bir saat oyun', 100], ['🛋️', 'Hiçbir şey yapmadan yarım gün', 300]];
   const THEMES = [['kobalt', 'Kobalt', 1], ['firuze', 'Firuze', 3], ['mercan', 'Mercan', 6], ['zumrut', 'Zümrüt', 10], ['patlican', 'Patlıcan', 15]];
-  G.D = { CATS, SLOTS, GUESS, EMOJI, PACKS, RAR, AG, A, QUESTS, TITLES, LINES, ASK, MOODS, SHOP, THEMES };
+  G.D = { WEEKLY, SOUNDS, CATS, SLOTS, GUESS, EMOJI, PACKS, RAR, AG, A, QUESTS, TITLES, LINES, ASK, MOODS, SHOP, THEMES };
 })(typeof window !== 'undefined' ? window : globalThis);

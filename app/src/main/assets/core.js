@@ -15,15 +15,15 @@
     v: 1, name: '', on: false, created: C.now(), tasks: [], log: {}, day: {}, frozen: {}, beads: 1, beadAt: '',
     un: {}, q: {}, custom: [], rewards: D.SHOP.map(([e, t, p]) => ({ id: id(), e, t, p })), buys: [], spent: 0,
     journal: {}, letters: [], ev: { breath: 0, breathLog: {}, focus: {}, focusN: 0, focusMax: 0, packs: 0, packIds: [], created: {}, shared: 0, overdue: 0 }, run: null,
-    set: { theme: 'auto', color: 'kobalt', sound: true, vib: true, morning: '', evening: '21:00', cut: 0 }, seen: ''
+    set: { theme: 'auto', color: 'kobalt', sound: true, vib: true, morning: '', evening: '21:00', cut: 0, tr: { on: null, t: ['09:00', '14:00', '20:00'], s: 'hucum', loud: false, skip: false, hide: false } }, seen: '', w: {}, quit: [], count: []
   });
   let S = fresh();
   C.get = () => S;
   C.load = o => {
     const f = fresh(); S = Object.assign(f, o || {});
-    const b = fresh(); S.ev = Object.assign(b.ev, S.ev); S.set = Object.assign(b.set, S.set);
-    for (const k of ['tasks', 'custom', 'rewards', 'buys', 'letters']) if (!Array.isArray(S[k])) S[k] = [];
-    for (const k of ['log', 'day', 'frozen', 'un', 'q', 'journal']) if (!S[k] || typeof S[k] !== 'object' || Array.isArray(S[k])) S[k] = {};
+    const b = fresh(); S.ev = Object.assign(b.ev, S.ev); { const d = b.set.tr; S.set = Object.assign(b.set, S.set); S.set.tr = Object.assign(d, S.set.tr); if (!Array.isArray(S.set.tr.t) || S.set.tr.t.length !== 3) S.set.tr.t = ['09:00', '14:00', '20:00']; }
+    for (const k of ['tasks', 'custom', 'rewards', 'buys', 'letters', 'quit', 'count']) if (!Array.isArray(S[k])) S[k] = [];
+    for (const k of ['log', 'day', 'frozen', 'un', 'q', 'journal', 'w']) if (!S[k] || typeof S[k] !== 'object' || Array.isArray(S[k])) S[k] = {};
     return S;
   };
   C.fresh = fresh;
@@ -79,11 +79,13 @@
   const E = (d, i) => { S.log[d] = S.log[d] || {}; return S.log[d][i] = S.log[d][i] || {}; };
   const setDone = (t, d, v, at) => {
     const e = E(d, t.id);
-    if (v) { e.done = 1; e.at = at || C.now(); if (t.goal > 1) e.n = Math.max(e.n || 0, t.goal); if (t.sub.length) e.sub = t.sub.map(x => x.id); if (t.own) e.own = 1; if (t.sub.length >= 3) e.st = 1; e.c = t.cat;
+    if (v) { e.done = 1; e.at = at || C.now(); if (t.goal > 1) e.n = Math.max(e.n || 0, t.goal); if (t.sub.length) e.sub = t.sub.map(x => x.id); if (t.own) e.own = 1; if (t.sub.length >= 3) e.st = 1; e.c = t.cat; if (C.called(d, e.at)) e.tr = 1;
       if (t.rep === 'once') { if (diff(t.start, d) >= 7) { S.ev.overdue++; e.od = 1; } t.doneOn = d; } }
-    else { delete e.done; delete e.at; if (e.od) { S.ev.overdue = Math.max(0, S.ev.overdue - 1); delete e.od; } if (t.rep === 'once') t.doneOn = null; if (t.goal > 1) e.n = 0; if (t.sub.length) e.sub = []; if (!e.n && !(e.sub || []).length) delete S.log[d][t.id]; if (!Object.keys(S.log[d]).length) delete S.log[d]; }
+    else { delete e.done; delete e.at; delete e.tr; if (e.od) { S.ev.overdue = Math.max(0, S.ev.overdue - 1); delete e.od; } if (t.rep === 'once') t.doneOn = null; if (t.goal > 1) e.n = 0; if (t.sub.length) e.sub = []; if (!e.n && !(e.sub || []).length) delete S.log[d][t.id]; if (!Object.keys(S.log[d]).length) delete S.log[d]; }
     C.stamp(d);
   };
+  /* trompetten sonraki 45 dakika */
+  C.called = (d, at) => S.set.tr.on === true && S.set.tr.t.some(h => { if (!h) return false; const x = at - C.at(d, h); return x >= 0 && x <= 27e5; });
   C.tap = (t, d, at) => { const e = C.entry(d, t.id) || {}; if (e.done) return setDone(t, d, false), 'undo'; if (t.goal > 1) { const x = E(d, t.id); x.n = (x.n || 0) + 1; if (x.n >= t.goal) return setDone(t, d, true, at), 'done'; C.stamp(d); return 'step'; } setDone(t, d, true, at); return 'done'; };
   C.finish = (t, d, at) => { if (!(C.entry(d, t.id) || {}).done) setDone(t, d, true, at); };
   C.setCount = (t, d, n) => { const e = C.entry(d, t.id) || {}; if (n >= t.goal) { if (!e.done) setDone(t, d, true); E(d, t.id).n = n; return; } if (e.done) setDone(t, d, false); if (n > 0) E(d, t.id).n = n; else if (S.log[d]) { delete S.log[d][t.id]; if (!Object.keys(S.log[d]).length) delete S.log[d]; } C.stamp(d); };
@@ -112,14 +114,14 @@
   /* ---- istatistik ---- */
   const RUNS = [...new Set(D.A.filter(a => a.key.startsWith('run:')).map(a => +a.key.slice(4)))];
   C.stats = () => {
-    const s = { total: 0, own: 0, maxday: 0, perfect: 0, stepped: 0, early: 0, noon: 0, late: 0, h1111: 0, midnight: 0, lastmin: 0, newyear: 0, hidrellez: 0, fri13: 0, feb29: 0, catsDay: 0, burst: 0, same: 0, comeback: 0, weekends: 0, fullmonth: 0, streak: 0 };
+    const s = { total: 0, own: 0, maxday: 0, perfect: 0, stepped: 0, early: 0, noon: 0, late: 0, h1111: 0, midnight: 0, lastmin: 0, newyear: 0, hidrellez: 0, fri13: 0, feb29: 0, catsDay: 0, burst: 0, same: 0, comeback: 0, weekends: 0, fullmonth: 0, streak: 0, tr: 0, trDay: 0 };
     const cat = {}, same = {}, cnt = {}, dates = [], earlyD = new Set(), times = [], months = {};
     for (const k in D.CATS) cat[k] = 0;
     for (const d of Object.keys(S.log).sort()) {
-      let n = 0; const cs = new Set();
+      let n = 0, tn = 0; const cs = new Set();
       for (const i in S.log[d]) {
         const e = S.log[d][i]; if (!e.done) continue; n++;
-        if (e.own) s.own++; if (e.st) s.stepped++;
+        if (e.own) s.own++; if (e.tr) { s.tr++; tn++; } if (e.st) s.stepped++;
         const c = e.c || (C.task(i) || {}).cat; if (c in cat) { cat[c]++; cs.add(c); }
         same[i] = (same[i] || 0) + 1;
         if (e.at) { times.push(e.at); if (C.dayOf(e.at) === d) { const x = new Date(e.at), h = x.getHours(), m = x.getMinutes();
@@ -127,6 +129,7 @@
           if (h === 11 && m === 11) s.h1111 = 1; if (h === 0 && m <= 10) s.midnight = 1;
           const end = dt(add(d, 1), S.set.cut || 0, 0).getTime() - e.at; if (end > 0 && end <= 6e5) s.lastmin = 1; } }
       }
+      s.trDay = Math.max(s.trDay, tn);
       if (!n) continue;
       dates.push(d); cnt[d] = n; s.total += n; s.maxday = Math.max(s.maxday, n); s.catsDay = Math.max(s.catsDay, cs.size);
       const md = d.slice(5); if (md === '01-01') s.newyear = 1; if (md === '05-06') s.hidrellez = 1; if (md === '02-29') s.feb29 = 1; if (md.slice(3) === '13' && dow(d) === 5) s.fri13 = 1;
@@ -149,6 +152,8 @@
     s.letters = S.letters.length; s.opened = S.letters.filter(l => l.opened).length; s.bought = S.buys.length; s.customs = S.custom.length; s.customDone = S.custom.filter(c => c.done).length;
     s.frozen = Object.keys(S.frozen).length ? 1 : 0;
     s.quests = 0; s.questFull = 0; for (const d in S.q) { s.quests += S.q[d].d.length; if (S.q[d].d.length >= 3) s.questFull++; }
+    s.weekly = 0; s.weeklyFull = 0; for (const k in S.w) { s.weekly += S.w[k].d.length; if (S.w[k].d.length >= 3) s.weeklyFull++; }
+    s.trOn = S.set.tr.on === true ? 1 : 0; s.counts = S.count.length; s.packKinds = S.ev.packIds.length; s.quitBest = Math.max(0, ...S.quit.map(q => Math.max(q.best || 0, C.clean(q))));
     s.unlocked = Object.keys(S.un).length; s.days = dates.length; s.cat = cat; s.cnt = cnt;
     s.xp = C.xp(s); s.level = C.level(s.xp).n;
     return s;
@@ -164,6 +169,7 @@
     for (const d in S.day) { const x = S.day[d]; if (x.u >= 3 && x.n >= x.u) { xp += 25; al += 15; } }
     for (const i in S.un) if (byId[i]) { const r = D.RAR[byId[i].r]; xp += r.xp; al += r.al; }
     for (const d in S.q) { const n = S.q[d].d.length; xp += n * 15 + (n >= 3 ? 20 : 0); al += n * 10 + (n >= 3 ? 20 : 0); }
+    for (const k in S.w) { const n = S.w[k].d.length; xp += n * 60; al += n * 40; }
     for (const c of S.custom) if (c.done) { const p = customPay(c); xp += p.xp; al += p.al; }
     for (const d in S.ev.focus) xp += Math.min(180, S.ev.focus[d]);
     xp += Object.keys(S.journal).length * 5; return { xp: Math.round(xp), al: Math.round(al) };
@@ -205,6 +211,17 @@
   };
   C.questCheck = () => { const d = C.today(), qs = C.quests(), f = C.dayFacts(), out = []; for (const q of qs) if (!q.ok && q.f(f)) { S.q[d].d.push(q.id); out.push(q); } return out; };
 
+  /* ---- haftanın seferleri ---- */
+  C.monday = d => add(d, -((dow(d) + 6) % 7));
+  C.clean = q => Math.max(0, diff(q.from, C.today()));
+  C.week = m => { const w = { total: 0, days: 0, perfect: 0, focus: 0, journal: 0, breath: 0, three: 0, best: null, moods: [], per: [] }, cs = {}; for (let i = 0; i < 7; i++) { const d = add(m, i), n = C.doneCount(d), z = S.day[d]; w.per.push(n); w.total += n; if (n) w.days++; if (n >= 3) w.three++; if (n && (!w.best || n > w.best.n)) w.best = { d, n }; if (z && z.u >= 2 && z.n >= z.u) w.perfect++; w.focus += S.ev.focus[d] || 0; w.breath += S.ev.breathLog[d] || 0; const j = S.journal[d]; if (j) { w.journal++; if (j.m) w.moods.push(j.m); } for (const k in S.log[d] || {}) { const e = S.log[d][k]; if (e.done) { const c = e.c || (C.task(k) || {}).cat; cs[c] = (cs[c] || 0) + 1; } } } w.cats = Object.keys(cs).length; w.top = Object.entries(cs).sort((a, b) => b[1] - a[1])[0]; return w; };
+  C.weekly = () => {
+    const m = C.monday(C.today());
+    if (!S.w[m]) { let due = 0; for (let i = 0; i < 7; i++) due += S.tasks.filter(t => !t.gone && C.isDue(t, add(m, i))).length; if (!due) return []; const R = G.Tile ? G.Tile.rng('w' + m + S.created) : Math.random, pool = D.WEEKLY.slice(1), p = [['top', D.WEEKLY[0].g(due)]]; while (p.length < 3) { const q = pool.splice(Math.floor(R() * pool.length), 1)[0]; p.push([q.id, q.g(due)]); } S.w[m] = { p, d: [] }; }
+    const w = C.week(m); return S.w[m].p.map(([i, g]) => { const q = D.WEEKLY.find(x => x.id === i); return { id: i, g, n: q.n(g), v: Math.min(g, q.v(w)), ok: S.w[m].d.includes(i) }; });
+  };
+  C.weeklyCheck = () => { const out = C.weekly().filter(q => !q.ok && q.v >= q.g); out.forEach(q => S.w[C.monday(C.today())].d.push(q.id)); return out; };
+
   /* ---- hatırlatıcılar ve widget için dışa aktarım ---- */
   C.at = (d, hm) => { const [h, m] = hm.split(':').map(Number); return dt(h < (S.set.cut || 0) ? add(d, 1) : d, h, m).getTime(); };
   C.alarms = () => {
@@ -213,12 +230,14 @@
       const d = add(t0, i), l = C.due(d);
       for (const t of l) if (t.time && t.remind && !(C.entry(d, t.id) || {}).done && (i === 0 || t.rep !== 'once' || t.start === d)) out.push({ at: C.at(d, t.time), k: 'task', id: t.id, d, t: `${t.emoji} ${t.title}`, b: t.goal > 1 ? `Bugünkü hedefin: ${t.goal} ${t.unit}`.trim() : t.note || 'Tamamlayınca bir yaprak daha boyanır.', g: t.goal > 1 ? 1 : 0 });
       const left = l.filter(t => !(C.entry(d, t.id) || {}).done).length;
+      const tr = S.set.tr, open = l.filter(t => !(C.entry(d, t.id) || {}).done);
+      if (tr.on === true && !(tr.skip && l.length && !open.length)) tr.t.forEach((h, j) => { if (h) out.push({ at: C.at(d, h), k: 'tr', id: 't' + j, d, s: tr.s, l: tr.loud ? 1 : 0, t: S.name ? `${S.name}, iş vakti!` : 'İş vakti!', b: open.length ? `${open.length} görev seni bekliyor. Sıradaki: ${open[0].emoji} ${open[0].title}` : l.length ? 'Bugünkü görevlerin tamam. İstersen bir tane daha ekle.' : 'Bugün için bir görev yaz ve başla.' }); });
       if (S.set.morning && l.length) out.push({ at: C.at(d, S.set.morning), k: 'gun', id: 'm', d, t: 'Bugünün çinisi hazır', b: `${l.length} yaprak boyanmayı bekliyor.` });
       if (S.set.evening && left) { const n = i === 0 ? C.streak() : 0, any = C.doneCount(d); out.push({ at: C.at(d, S.set.evening), k: 'gun', id: 'e', d, t: any ? 'Az kaldı' : n > 1 ? `${n} günlük serin sürüyor` : 'Gün bitmeden bir yaprak', b: any ? `Bugünün çinisinde ${left} yaprak kaldı.` : 'Tek bir görev bile bugünü saydırır.' }); }
     }
     for (const l of S.letters) if (!l.opened) out.push({ at: C.at(l.on, '10:00'), k: 'gun', id: 'l', d: l.on, t: 'Geçmişten mektubun var', b: 'Kendine yazdığın mektubun açılma günü geldi.' });
     if (S.run && S.run.end > now) out.push({ at: S.run.end, k: 'gun', id: 'f', d: t0, t: 'Odak süren doldu', b: 'Eline sağlık. Şimdi kısa bir mola ver.' });
-    return out.filter(a => a.at > now + 1000).sort((a, b) => a.at - b.at).slice(0, 400);
+    return out.filter(a => a.at > now + 1000).sort((a, b) => a.at - b.at).slice(0, 800);
   };
   C.widget = () => {
     const days = {}, t0 = C.today(), hex = G.Tile ? G.Tile.P : {};

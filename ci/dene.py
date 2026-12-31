@@ -55,6 +55,15 @@ b=d(textMatches='(?i)yaptım')
 if not b.exists: d(textContains='Kitap oku').drag_to(540,1500,duration=.4); time.sleep(1); shot('bildirim-acik')
 b.click(); time.sleep(2); d.press('back'); d.press('home'); check(len(state('bekleyen.json') or [])==1,'bildirimden "Yaptım" kaydedildi')
 sh('shell',f'am start -W -n {P}/.MainActivity'); time.sleep(4); s=state(); check(s['log']['2026-12-31'].get(s['tasks'][-1]['id'],{}).get('done')==1,'uygulama açılınca işlendi'); closefull(); shot('bildirimden-sonra')
+# trompet: iki izin verilince kendiliğinden kurulur
+check(state()['set']['tr']['on'] is None,'izinler tamam değilken trompet kapalı'); d(textContains='Pil tasarruf').click(); time.sleep(3); shot('pil-izni'); d(textMatches='(?i)allow|izin ver').click(); time.sleep(3); shot('trompet-kuruldu')
+check(state()['set']['tr']['on'] is True,'pil izni verilince trompet kendiliğinden kuruldu'); closefull()
+d.press('home'); sh('shell','date 123119592026.50')
+for _ in range(20):
+    time.sleep(3); x=sh('shell','dumpsys notification --noredact')
+    if 'Eray, iş vakti!' in x: break
+check('Eray, iş vakti!' in x and 'trompet_hucum' in x,'20.00 trompeti çaldı'); d.open_notification(); time.sleep(2); shot('trompet-bildirim'); d.press('back'); d.press('home')
+sh('shell',f'am start -W -n {P}/.MainActivity'); time.sleep(4); closefull()
 # widget
 tap('Ben'); tap('Ayarlar'); d.swipe_ext('up',scale=.8); d.swipe_ext('up',scale=.8); time.sleep(1); shot('ayarlar'); tap('Ana ekrana widget ekle'); time.sleep(2); shot('widget-ekle')
 w=d(textMatches='(?i)add to home screen|add automatically|add')

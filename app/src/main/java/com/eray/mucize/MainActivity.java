@@ -11,9 +11,11 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.graphics.Color;
+import android.media.MediaPlayer;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.PowerManager;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.provider.Settings;
@@ -51,6 +53,7 @@ public class MainActivity extends Activity {
     private boolean dark;
     private int top, bottom;
     private String export;
+    private MediaPlayer player;
 
     @SuppressLint({"SetJavaScriptEnabled", "JavascriptInterface"})
     @Override protected void onCreate(Bundle b) {
@@ -130,7 +133,7 @@ public class MainActivity extends Activity {
     @Override public void onConfigurationChanged(Configuration c) { super.onConfigurationChanged(c); if (ready) js("onNight()"); }
 
     @Override protected void onPause() { super.onPause(); Widget.refresh(this); }
-    @Override protected void onDestroy() { root.removeAllViews(); web.destroy(); super.onDestroy(); }
+    @Override protected void onDestroy() { if (player != null) player.release(); root.removeAllViews(); web.destroy(); super.onDestroy(); }
 
     @Override public void onBackPressed() {
         if (!ready) { super.onBackPressed(); return; }
@@ -170,6 +173,17 @@ public class MainActivity extends Activity {
         @JavascriptInterface public boolean notifOk() { return getSystemService(NotificationManager.class).areNotificationsEnabled(); }
         @JavascriptInterface public void askNotif() { runOnUiThread(() -> { if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 9); }); }
         @JavascriptInterface public void notifFix() { runOnUiThread(() -> startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName()))); }
+        @JavascriptInterface public boolean batOk() { return getSystemService(PowerManager.class).isIgnoringBatteryOptimizations(getPackageName()); }
+        @SuppressLint("BatteryLife")
+        @JavascriptInterface public void askBat() { runOnUiThread(() -> {
+            try { startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + getPackageName()))); }
+            catch (Exception e) { try { startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()))); } catch (Exception ignored) { } }
+        }); }
+        @JavascriptInterface public void play(String s) { runOnUiThread(() -> {
+            if (player != null) { player.release(); player = null; }
+            player = MediaPlayer.create(MainActivity.this, Alarms.sound(s));
+            if (player != null) { player.setOnCompletionListener(m -> { m.release(); if (player == m) player = null; }); player.start(); }
+        }); }
         @JavascriptInterface public boolean pinWidget() { AppWidgetManager m = getSystemService(AppWidgetManager.class); return m.isRequestPinAppWidgetSupported() && m.requestPinAppWidget(new ComponentName(MainActivity.this, Widget.class), null, null); }
         @JavascriptInterface public void vib(String k) {
             Vibrator v = getSystemService(Vibrator.class);

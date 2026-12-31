@@ -101,7 +101,7 @@ small,.mute{color:var(--mute)}small{font-size:13.5px;line-height:1.35}
 #nav .add svg{transition:transform .2s}
 
 /* pencereler */
-.layer{position:fixed;inset:0;z-index:20;display:flex;align-items:flex-end;justify-content:center}
+.layer{position:fixed;inset:0;z-index:21;display:flex;align-items:flex-end;justify-content:center}
 .scrim{position:absolute;inset:0;background:var(--shade);animation:fade .2s}
 @keyframes fade{from{opacity:0}}
 .sheet{position:relative;background:var(--bg);width:100%;max-width:560px;max-height:calc(100% - var(--top) - 22px);overflow-y:auto;overscroll-behavior:contain;border-radius:18px 18px 0 0;padding:0 20px calc(22px + var(--bot));animation:rise .26s cubic-bezier(.2,.8,.3,1);scrollbar-width:none}

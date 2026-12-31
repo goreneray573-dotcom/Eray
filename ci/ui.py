@@ -55,6 +55,11 @@ with sync_playwright() as p:
     q.click('#nav [data-t=bugun]'); q.click('[data-a=shop]'); shot(q,'odul'); q.click('[data-a=buy] >> nth=0'); q.wait_for_timeout(200); clear(); assert q.evaluate('App.S.buys.length')==1
     url=q.evaluate('''async()=>{const a=document.createElement.bind(document);let u;document.createElement=t=>{const e=a(t);if(t==='a')e.click=()=>{u=e.href};return e};document.body.insertAdjacentHTML('beforeend','<button id=zz data-a=share data-id=ilk_mucize></button>');document.querySelector('#zz').click();await new Promise(r=>setTimeout(r,1500));return u}''')
     import base64; open(f'{out}/paylasim.png','wb').write(base64.b64decode(url.split(',')[1])); clear()
+    q.click('#nav [data-t=kesfet]'); shot(q,'yardimcilar'); q.click('[data-a=trumpet]'); q.click('[data-a=trSw][data-k=on]'); shot(q,'trompet'); assert q.evaluate('App.S.set.tr.on')==True; clear()
+    q.click('[data-a=counts]'); q.fill('[data-m="cn.n"]','Sınav'); q.click('[data-a=cntAdd]'); q.wait_for_timeout(200); shot(q,'sayim'); clear()
+    q.click('[data-a=quits]'); q.fill('[data-m="qt.n"]','Gazlı içecek'); q.fill('#qf',q.evaluate('C.add(C.today(),-12)')); q.click('[data-a=qtAdd]'); q.wait_for_timeout(200); shot(q,'birak'); clear()
+    q.click('[data-a=report]'); shot(q,'ozet'); clear(); q.click('[data-a=allTasks]'); shot(q,'hepsi'); clear(); q.click('[data-a=pickOne]'); shot(q,'sec-bana'); q.click('[data-a=pickGo]'); q.click('#fon'); q.click('#fon'); assert 'dalga' in q.inner_text('#fon'); q.click('[data-a=foStop]'); q.click('[data-a=yes]'); clear()
+    q.click('#nav [data-t=bugun]'); q.evaluate("document.querySelector('#view').scrollTop=9999"); shot(q,'sefer')
     # kalıcılık + yedek
     st=q.evaluate('localStorage.mucize'); q.reload(); q.wait_for_timeout(600); assert q.evaluate('App.S.tasks.length')==len(json.loads(st)['tasks']); clear()
     q.evaluate("onImport('bozuk')"); assert 'yedeği değil' in q.inner_text('#toast')
