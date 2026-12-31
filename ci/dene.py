@@ -65,7 +65,7 @@ if d(textContains='Bir bardak su').exists:
 else: print('! widget metni bulunamadı'); dump()
 # gece yarısı devri + yeniden başlatma sonrası alarm
 sh('shell','date 010109002027.00'); sh('shell',f'am start -W -n {P}/.MainActivity'); time.sleep(4); closefull(); shot('yeni-gun'); tap('Bir bardak su iç: tamamla',contains=True); time.sleep(3); s=state(); check('g_yil' in s['un'],'yılbaşı gizli başarımı'); shot('yilbasi'); closefull()
-sh('shell','cmd uimode night yes'); time.sleep(3); shot('koyu'); sh('shell','cmd uimode night no')
+sh('shell','cmd uimode night yes'); time.sleep(3); shot('koyu'); px=d.screenshot().convert('RGB').getpixel((540,1500)); check(sum(px)<300,f'koyu görünüm {px}'); sh('shell','cmd uimode night no')
 d.press('back'); time.sleep(1); check(P not in d.app_current()['package'],'geri tuşu uygulamadan çıkarıyor')
 sh('shell',f'am force-stop {P}'); sh('shell',f'am broadcast -a android.intent.action.BOOT_COMPLETED -p {P} --include-stopped-packages'); time.sleep(2); check('com.eray.mucize.CAL' in sh('shell','dumpsys alarm'),'telefon yeniden başlayınca alarmlar geri geliyor')
 log=sh('logcat','-d'); bad=[l for l in log.splitlines() if ('E Mucize' in l or 'FATAL EXCEPTION' in l or 'AndroidRuntime: Process: '+P in l)]; dump(); print('\n'.join(bad[:20])); check(not [b for b in bad if 'Mucize' in b or P in b],'hata kaydı yok')

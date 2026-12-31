@@ -9,6 +9,7 @@ import android.content.ClipData;
 import android.content.ComponentName;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.content.res.Configuration;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
@@ -125,6 +126,9 @@ public class MainActivity extends Activity {
     private void js(String s) { web.evaluateJavascript(s, null); }
 
     @Override protected void onResume() { super.onResume(); web.onResume(); if (ready) js("onResume()"); }
+    private boolean night() { return (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES; }
+    @Override public void onConfigurationChanged(Configuration c) { super.onConfigurationChanged(c); if (ready) js("onNight()"); }
+
     @Override protected void onPause() { super.onPause(); Widget.refresh(this); }
     @Override protected void onDestroy() { root.removeAllViews(); web.destroy(); super.onDestroy(); }
 
@@ -156,6 +160,7 @@ public class MainActivity extends Activity {
         @JavascriptInterface public String load() { return Store.read(MainActivity.this, Store.STATE); }
         @JavascriptInterface public void save(String s) { Store.write(MainActivity.this, Store.STATE, s); }
         @JavascriptInterface public String drain() { return Store.drain(MainActivity.this); }
+        @JavascriptInterface public boolean night() { return MainActivity.this.night(); }
         @JavascriptInterface public String ver() { return BuildConfig.VERSION_NAME; }
         @JavascriptInterface public void ready() { runOnUiThread(() -> { ready = true; js("setInsets(" + top + "," + bottom + ")"); MainActivity.this.bars(dark); }); }
         @JavascriptInterface public void bars(boolean dk) { runOnUiThread(() -> MainActivity.this.bars(dk)); }

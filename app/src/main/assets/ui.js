@@ -18,7 +18,7 @@
     clearTimeout(wT); wT = setTimeout(push, 250);
   };
   const push = () => { if (!S.on) return; nat('sync', JSON.stringify(C.alarms())); nat('widget', JSON.stringify(C.widget())); };
-  const isDark = () => S.set.theme === 'dark' || (S.set.theme === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
+  const isDark = () => S.set.theme === 'dark' || (S.set.theme === 'auto' && (N ? !!nat('night') : matchMedia('(prefers-color-scheme: dark)').matches));
   function theme() {
     const r = document.documentElement, d = isDark(); d ? r.setAttribute('data-dark', '') : r.removeAttribute('data-dark'); r.dataset.color = S.set.color;
     const st = $('#pt') || document.head.appendChild(Object.assign(document.createElement('style'), { id: 'pt' }));
@@ -409,6 +409,7 @@
     commit(); if (S.run && !foL) showFocus();
   }
   setInterval(() => { if (booted && S.on && S.seen !== C.today() && !stack.length) wake(); }, 20000);
+  window.onNight = () => { theme(); render(true); redo(); };
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { theme(); render(true); });
   window.addEventListener('error', e => console.error('HATA', e.message, e.lineno));
 
