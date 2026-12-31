@@ -402,7 +402,8 @@
   window.onResume = () => { if (!booted || !S.on) return; wake(); };
   function wake() {
     if (stack.length && stack[stack.length - 1].fn === shSet) redo();
-    const t = C.today(); if (S.seen !== t) { if (sel === S.seen || !sel) sel = t; const n = C.protect(); S.seen = t; C.stamp(t); if (n) setTimeout(() => toast(n > 1 ? `${n} nazar boncuğu serini korudu` : 'Nazar boncuğun serini korudu'), 900); }
+    const t = C.today(); if (S.seen !== t && !S.run && !stack.some(L => L.hold || L.el.querySelector('textarea'))) { closeAll(); tab = 'bugun'; sel = t; }
+    if (S.seen !== t) { if (sel === S.seen || !sel) sel = t; const n = C.protect(); S.seen = t; C.stamp(t); if (n) setTimeout(() => toast(n > 1 ? `${n} nazar boncuğu serini korudu` : 'Nazar boncuğun serini korudu'), 900); }
     if (!sel) sel = t; let p = []; try { p = JSON.parse(nat('drain') || '[]'); } catch (e) { } C.drain(p);
     if (S.run && S.run.end && S.run.end <= C.now()) { endFocus(); return; }
     commit(); if (S.run && !foL) showFocus();
