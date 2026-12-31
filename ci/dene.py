@@ -59,8 +59,8 @@ if not b.exists: d(textContains='Kitap oku').drag_to(540,1500,duration=.4); time
 b.click(); time.sleep(2); d.press('back'); d.press('home'); check(len(state('bekleyen.json') or [])==1,'bildirimden "Yaptım" kaydedildi')
 sh('shell',f'am start -W -n {P}/.MainActivity'); time.sleep(4); s=state(); check(s['log']['2026-12-31'].get(s['tasks'][-1]['id'],{}).get('done')==1,'uygulama açılınca işlendi'); closefull(); shot('bildirimden-sonra')
 # trompet: iki izin verilince kendiliğinden kurulur
-check(state()['set']['tr']['on'] is None,'izinler tamam değilken trompet kapalı'); d(textContains='Pil tasarruf').click(); time.sleep(3); shot('pil-izni'); d(textMatches='(?i)allow|izin ver').click(); time.sleep(3); shot('trompet-kuruldu')
-check(state()['set']['tr']['on'] is True,'pil izni verilince trompet kendiliğinden kuruldu'); closefull()
+check(state()['set']['tr']['on'] is None,'izinler tamam değilken trompet kapalı'); tap('Trompeti kur',contains=True); time.sleep(1); shot('trompet-ayar'); d(textContains='Pil tasarruf').click(); time.sleep(3); shot('pil-izni'); d(textMatches='(?i)allow|izin ver').click(); time.sleep(3); shot('trompet-kuruldu')
+check(state()['set']['tr']['on'] is True,'pil izni verilince trompet kendiliğinden kuruldu'); closefull(); d.press('back'); time.sleep(1)
 d.press('home'); sh('shell','date 123119592026.50')
 for _ in range(20):
     time.sleep(3); x=sh('shell','dumpsys notification --noredact')
