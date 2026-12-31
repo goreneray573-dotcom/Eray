@@ -7,6 +7,9 @@
 [data-color=mercan]{--main:#c93a21;--deep:#ab2e18;--pat:#d9553d;--act:#bd341c;--onmute:#ffe0d8}
 [data-color=zumrut]{--main:#17784c;--deep:#10633d;--pat:#2f8f62;--act:#157046;--onmute:#d2f2e1}
 [data-color=patlican]{--main:#5b3590;--deep:#4a2a78;--pat:#754ead;--act:#5b3590;--onmute:#e6d9fa}
+[data-color=gul]{--main:#a33560;--deep:#87284d;--pat:#b84f78;--act:#9a2f59;--onmute:#ffdce8}
+[data-color=orman]{--main:#2d5a4c;--deep:#22473c;--pat:#447363;--act:#2d5a4c;--onmute:#d5ebe2}
+[data-color=fume]{--main:#3f4b66;--deep:#313b52;--pat:#58647f;--act:#3f4b66;--onmute:#dde3f0}
 [data-dark]{--bg:#0f1a42;--card:#17245a;--ink:#edf2ff;--mute:#a3b2de;--line:#28387a;--soft:#1c2b68;--main:#1b3a9c;--deep:#16308a;--pat:#2f51b6;--act:#8fb0ff;--red:#ff8a73;--shade:rgba(5,9,30,.66)}
 [data-dark][data-color=firuze]{--main:#0a5f69;--deep:#084f58;--pat:#1b7883;--act:#6bdbe4}
 [data-dark][data-color=mercan]{--main:#98301d;--deep:#7f2513;--pat:#b04631;--act:#ffa08c}
@@ -199,3 +202,9 @@ details>summary::-webkit-details-marker{display:none}
 #fx{transition:opacity .35s;position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:50}
 @media (max-width:350px){.today{grid-template-columns:42% 1fr;gap:12px}h1{font-size:25px}.grid3{gap:14px 8px}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-delay:0s!important;transition-duration:.01ms!important}.breath g.a{transition-duration:4s!important}}
+[data-dark][data-color=gul]{--main:#7b2648;--deep:#651d3a;--pat:#92395d;--act:#ff9dc0}
+[data-dark][data-color=orman]{--main:#234a3e;--deep:#1a3a30;--pat:#366152;--act:#93d8bf}
+[data-dark][data-color=fume]{--main:#333d55;--deep:#283046;--pat:#4a556f;--act:#b9c6e6}
+.yr{display:grid;grid-template-rows:repeat(7,13px);grid-auto-flow:column;grid-auto-columns:13px;gap:3px;overflow-x:auto;margin:12px -20px 0;padding:0 20px 6px;scrollbar-width:none}
+.yr i{border-radius:2px;background:var(--line)}.yr i[data-l]{background:var(--act)}.yr i[data-l="1"]{opacity:.35}.yr i[data-l="2"]{opacity:.6}.yr i[data-l="3"]{opacity:.8}.yr i[data-l="4"]{background:var(--gold)}.yr i.no{background:none}
+.sw3{display:flex;gap:9px;flex-wrap:wrap}.sw3 button{width:40px;height:40px;border-radius:50%;box-shadow:inset 0 0 0 1px var(--line)}.sw3 .on{box-shadow:0 0 0 2px var(--bg),0 0 0 5px var(--ink)}

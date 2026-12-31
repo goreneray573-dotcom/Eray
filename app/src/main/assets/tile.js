@@ -67,6 +67,11 @@
     question: 'M12 2.500c3.800 0 6.500 2.300 6.500 5.600 0 4-4.700 4.600-4.700 7.400h-3.500c0-4.300 4.400-4.700 4.400-7.200 0-1.400-1.100-2.400-2.800-2.400-1.800 0-2.900 1.100-3 2.900H5.500C5.600 5 8.200 2.500 12 2.500zM10 17.500h4v4h-4z'
   };
 
+  /* Atölye: kullanıcının kendi tasarımı */
+  function own(o) {
+    const c = k => P[k] || P.k, s = `stroke="${P.n}" stroke-width="1" stroke-linejoin="round"`, n = +o.n || 8, w = { 6: 11, 8: 9, 10: 7.2, 12: 6 }[n] || 9;
+    return wrap(`<rect x="-50" y="-50" width="100" height="100" fill="${c(o.g)}"/>` + corners(c(o.c), c(o.b), P.n, 1, +o.k || 0) + ring(n, petal(0, 24, 46, w * .42), `fill="${c(o.c)}" ${s}`, .5) + ring(n, petal(+o.t || 0, 17, 43, w), `fill="${c(o.a)}" ${s}`) + ring(n, petal(0, 22, 36, w * .5), `fill="${c(o.b)}"`) + `<circle r="18.500" fill="${P.w}" ${s}/><g transform="translate(-13 -13) scale(1.083)"><path d="${GL[o.s] || GL.star}" fill="${c(o.a === 'w' ? 'k' : o.a)}" fill-rule="evenodd"/></g>`);
+  }
   const GROUND = {
     1: { g: P.w, a: [P.k, P.t], b: [P.r, P.k], c: [P.t, P.k], cc: P.r, line: P.n },
     2: { g: P.t, a: [P.w, P.k], b: [P.k, P.w], c: [P.k, P.w], cc: P.y, line: P.n },
@@ -144,7 +149,7 @@
 
   G.Tile = {
     P, GL, STAR8, star, petal, ring, wrap, uri, rng, hash,
-    ach: (id, r, g, mode, dark) => img('a' + id + r + g + mode + !!dark, () => ach(id, r, g, mode, dark)), achSvg: ach,
+    ach: (id, r, g, mode, dark) => img('a' + id + r + g + mode + !!dark, () => ach(id, r, g, mode, dark)), achSvg: ach, own,
     day, mini: (d, q, n, fz, dark) => img('m' + d + Math.round(q * 8) + (q >= 1) + !!n + !!fz + !!dark, () => mini(d, q, n, fz, dark)),
     glyph: (g, s) => `<svg viewBox="0 0 24 24" width="${s || 24}" height="${s || 24}" aria-hidden="true"><path d="${GL[g]}" fill="currentColor" fill-rule="evenodd"/></svg>`,
     /* başlık zemini için tekrar eden çizgi desen */

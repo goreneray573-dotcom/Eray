@@ -14,16 +14,16 @@
   const fresh = () => ({
     v: 1, name: '', on: false, created: C.now(), tasks: [], log: {}, day: {}, frozen: {}, beads: 1, beadAt: '',
     un: {}, q: {}, custom: [], rewards: D.SHOP.map(([e, t, p]) => ({ id: id(), e, t, p })), buys: [], spent: 0,
-    journal: {}, letters: [], ev: { breath: 0, breathLog: {}, focus: {}, focusN: 0, focusMax: 0, packs: 0, packIds: [], created: {}, shared: 0, overdue: 0 }, run: null,
-    set: { theme: 'auto', color: 'kobalt', sound: true, vib: true, morning: '', evening: '21:00', cut: 0, tr: { on: null, t: ['09:00', '14:00', '20:00'], s: 'hucum', loud: false, skip: false, hide: false } }, seen: '', w: {}, quit: [], count: []
+    journal: {}, letters: [], ev: { breath: 0, breathLog: {}, chest: {}, progN: 0, listN: 0, focus: {}, focusN: 0, focusMax: 0, packs: 0, packIds: [], created: {}, shared: 0, overdue: 0 }, run: null,
+    set: { theme: 'auto', color: 'kobalt', sound: true, vib: true, morning: '', evening: '21:00', cut: 0, tr: { on: null, t: ['09:00', '14:00', '20:00'], s: 'hucum', loud: false, skip: false, hide: false, say: true } }, seen: '', w: {}, quit: [], count: [], mine: [], lists: [], prog: null, progDone: {}, own: {}
   });
   let S = fresh();
   C.get = () => S;
   C.load = o => {
     const f = fresh(); S = Object.assign(f, o || {});
     const b = fresh(); S.ev = Object.assign(b.ev, S.ev); { const d = b.set.tr; S.set = Object.assign(b.set, S.set); S.set.tr = Object.assign(d, S.set.tr); if (!Array.isArray(S.set.tr.t) || S.set.tr.t.length !== 3) S.set.tr.t = ['09:00', '14:00', '20:00']; }
-    for (const k of ['tasks', 'custom', 'rewards', 'buys', 'letters', 'quit', 'count']) if (!Array.isArray(S[k])) S[k] = [];
-    for (const k of ['log', 'day', 'frozen', 'un', 'q', 'journal', 'w']) if (!S[k] || typeof S[k] !== 'object' || Array.isArray(S[k])) S[k] = {};
+    for (const k of ['tasks', 'custom', 'rewards', 'buys', 'letters', 'quit', 'count', 'mine', 'lists']) if (!Array.isArray(S[k])) S[k] = [];
+    for (const k of ['log', 'day', 'frozen', 'un', 'q', 'journal', 'w', 'progDone', 'own']) if (!S[k] || typeof S[k] !== 'object' || Array.isArray(S[k])) S[k] = {};
     return S;
   };
   C.fresh = fresh;
@@ -154,6 +154,7 @@
     s.quests = 0; s.questFull = 0; for (const d in S.q) { s.quests += S.q[d].d.length; if (S.q[d].d.length >= 3) s.questFull++; }
     s.weekly = 0; s.weeklyFull = 0; for (const k in S.w) { s.weekly += S.w[k].d.length; if (S.w[k].d.length >= 3) s.weeklyFull++; }
     s.trOn = S.set.tr.on === true ? 1 : 0; s.counts = S.count.length; s.packKinds = S.ev.packIds.length; s.quitBest = Math.max(0, ...S.quit.map(q => Math.max(q.best || 0, C.clean(q))));
+    s.progN = S.ev.progN; s.progDone = Object.keys(S.progDone).length; s.mine = S.mine.length; s.chests = Object.keys(S.ev.chest).length; s.listN = S.ev.listN; s.themes = Object.keys(S.own).length;
     s.unlocked = Object.keys(S.un).length; s.days = dates.length; s.cat = cat; s.cnt = cnt;
     s.xp = C.xp(s); s.level = C.level(s.xp).n;
     return s;
@@ -170,6 +171,8 @@
     for (const i in S.un) if (byId[i]) { const r = D.RAR[byId[i].r]; xp += r.xp; al += r.al; }
     for (const d in S.q) { const n = S.q[d].d.length; xp += n * 15 + (n >= 3 ? 20 : 0); al += n * 10 + (n >= 3 ? 20 : 0); }
     for (const k in S.w) { const n = S.w[k].d.length; xp += n * 60; al += n * 40; }
+    for (const d in S.ev.chest) al += S.ev.chest[d];
+    xp += S.ev.progN * 15; al += S.ev.progN * 6;
     for (const c of S.custom) if (c.done) { const p = customPay(c); xp += p.xp; al += p.al; }
     for (const d in S.ev.focus) xp += Math.min(180, S.ev.focus[d]);
     xp += Object.keys(S.journal).length * 5; return { xp: Math.round(xp), al: Math.round(al) };
@@ -211,6 +214,10 @@
   };
   C.questCheck = () => { const d = C.today(), qs = C.quests(), f = C.dayFacts(), out = []; for (const q of qs) if (!q.ok && q.f(f)) { S.q[d].d.push(q.id); out.push(q); } return out; };
 
+  C.chest = () => { const d = C.today(); if (S.ev.chest[d]) return 0; const R = G.Tile ? G.Tile.rng('s' + d + S.created) : Math.random; const n = 5 + Math.floor(R() * 21) + Math.min(15, C.streak()); S.ev.chest[d] = R() > .93 ? n * 3 : n; return S.ev.chest[d]; };
+  C.progNow = () => { const p = S.prog && D.PROGS.find(x => x.id === S.prog.id); return p && { p, i: S.prog.i, did: S.prog.last === C.today() }; };
+  C.progStep = () => { const q = C.progNow(); if (!q || q.did) return false; S.ev.progN++; S.prog.last = C.today(); S.prog.i++; if (S.prog.i >= q.p.d.length) { S.progDone[q.p.id] = S.progDone[q.p.id] || C.now(); S.prog = null; return 'end'; } return 'ok'; };
+
   /* ---- haftanın seferleri ---- */
   C.monday = d => add(d, -((dow(d) + 6) % 7));
   C.clean = q => Math.max(0, diff(q.from, C.today()));
@@ -231,7 +238,7 @@
       for (const t of l) if (t.time && t.remind && !(C.entry(d, t.id) || {}).done && (i === 0 || t.rep !== 'once' || t.start === d)) out.push({ at: C.at(d, t.time), k: 'task', id: t.id, d, t: `${t.emoji} ${t.title}`, b: t.goal > 1 ? `Bugünkü hedefin: ${t.goal} ${t.unit}`.trim() : t.note || 'Tamamlayınca bir yaprak daha boyanır.', g: t.goal > 1 ? 1 : 0 });
       const left = l.filter(t => !(C.entry(d, t.id) || {}).done).length;
       const tr = S.set.tr, open = l.filter(t => !(C.entry(d, t.id) || {}).done);
-      if (tr.on === true && !(tr.skip && l.length && !open.length)) tr.t.forEach((h, j) => { if (h) out.push({ at: C.at(d, h), k: 'tr', id: 't' + j, d, s: tr.s, l: tr.loud ? 1 : 0, t: S.name ? `${S.name}, iş vakti!` : 'İş vakti!', b: open.length ? `${open.length} görev seni bekliyor. Sıradaki: ${open[0].emoji} ${open[0].title}` : l.length ? 'Bugünkü görevlerin tamam. İstersen bir tane daha ekle.' : 'Bugün için bir görev yaz ve başla.' }); });
+      if (tr.on === true && !(tr.skip && l.length && !open.length)) tr.t.forEach((h, j) => { if (h) out.push({ at: C.at(d, h), k: 'tr', id: 't' + j, d, s: tr.s, l: tr.loud ? 1 : 0, v: tr.say ? 1 : 0, t: S.name ? `${S.name}, iş vakti!` : 'İş vakti!', b: open.length ? `${open.length} görev seni bekliyor. Sıradaki: ${open[0].emoji} ${open[0].title}` : l.length ? 'Bugünkü görevlerin tamam. İstersen bir tane daha ekle.' : 'Bugün için bir görev yaz ve başla.' }); });
       if (S.set.morning && l.length) out.push({ at: C.at(d, S.set.morning), k: 'gun', id: 'm', d, t: 'Bugünün çinisi hazır', b: `${l.length} yaprak boyanmayı bekliyor.` });
       if (S.set.evening && left) { const n = i === 0 ? C.streak() : 0, any = C.doneCount(d); out.push({ at: C.at(d, S.set.evening), k: 'gun', id: 'e', d, t: any ? 'Az kaldı' : n > 1 ? `${n} günlük serin sürüyor` : 'Gün bitmeden bir yaprak', b: any ? `Bugünün çinisinde ${left} yaprak kaldı.` : 'Tek bir görev bile bugünü saydırır.' }); }
     }

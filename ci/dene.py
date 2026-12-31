@@ -62,7 +62,7 @@ d.press('home'); sh('shell','date 123119592026.50')
 for _ in range(20):
     time.sleep(3); x=sh('shell','dumpsys notification --noredact')
     if 'Eray, iş vakti!' in x: break
-check('Eray, iş vakti!' in x and 'trompet_hucum' in x,'20.00 trompeti çaldı'); d.open_notification(); time.sleep(2); shot('trompet-bildirim'); d.press('back'); d.press('home')
+check('Eray, iş vakti!' in x and 'trompet_hucum' in x,'20.00 trompeti çaldı'); time.sleep(8); print('ses:',sh('shell','logcat -d -s MucizeSes')); d.open_notification(); time.sleep(2); shot('trompet-bildirim'); d.press('back'); d.press('home')
 sh('shell',f'am start -W -n {P}/.MainActivity'); time.sleep(4); closefull()
 # widget
 tap('Ben'); tap('Ayarlar'); d.swipe_ext('up',scale=.8); d.swipe_ext('up',scale=.8); time.sleep(1); shot('ayarlar'); tap('Ana ekrana widget ekle'); time.sleep(2); shot('widget-ekle')

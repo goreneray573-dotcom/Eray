@@ -184,6 +184,7 @@ public class MainActivity extends Activity {
             player = MediaPlayer.create(MainActivity.this, Alarms.sound(s));
             if (player != null) { player.setOnCompletionListener(m -> { m.release(); if (player == m) player = null; }); player.start(); }
         }); }
+        @JavascriptInterface public void playSay(String s, String text) { play(s); if (!text.isEmpty()) runOnUiThread(() -> Speaker.say(MainActivity.this, text, s, false, null)); }
         @JavascriptInterface public boolean pinWidget() { AppWidgetManager m = getSystemService(AppWidgetManager.class); return m.isRequestPinAppWidgetSupported() && m.requestPinAppWidget(new ComponentName(MainActivity.this, Widget.class), null, null); }
         @JavascriptInterface public void vib(String k) {
             Vibrator v = getSystemService(Vibrator.class);

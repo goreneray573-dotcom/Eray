@@ -30,13 +30,22 @@ public class Alarms extends BroadcastReceiver {
                 next(c, l);
             } catch (Exception ignored) { }
             c.getSystemService(NotificationManager.class).cancel(in.getIntExtra("nid", 0));
-        } else fire(c);
+        } else {
+            JSONObject o = fire(c);
+            boolean loud = o != null && o.optInt("l") == 1;
+            if (o != null && o.optInt("v") == 1 && c.getSystemService(NotificationManager.class).areNotificationsEnabled() && Speaker.allowed(c, loud)) {
+                PendingResult r = goAsync();
+                Speaker.say(c, o.optString("t"), o.optString("s"), loud, r::finish);
+            }
+        }
         Widget.refresh(c);
     }
 
     static JSONArray list(Context c) { try { return new JSONArray(Store.read(c, Store.ALARMS)); } catch (Exception e) { return new JSONArray(); } }
 
-    static void fire(Context c) {
+    /** Çalan trompet varsa onu döndürür. */
+    static JSONObject fire(Context c) {
+        JSONObject call = null;
         long now = System.currentTimeMillis();
         JSONArray l = list(c), rest = new JSONArray();
         JSONObject w = Store.widget(c);
@@ -49,9 +58,11 @@ public class Alarms extends BroadcastReceiver {
             JSONObject it = Store.item(w, o.optString("d"), o.optString("id"));
             if (it != null && it.optInt("x") == 1) continue;
             show(c, o);
+            if ("tr".equals(o.optString("k"))) call = o;
         }
         Store.write(c, Store.ALARMS, rest.toString());
         next(c, rest);
+        return call;
     }
 
     static void next(Context c, JSONArray l) {
